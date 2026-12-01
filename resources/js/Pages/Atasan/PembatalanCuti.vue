@@ -544,9 +544,9 @@ const submitSuspend = () => {
             onError: (errors) => {
                 // Termasuk pesan "Hanya Cuti Tahunan yang dapat ditangguhkan." dari server.
                 const message =
-                    errors?.status?.[0] ||
-                    errors?.alasan?.[0] ||
-                    "Penangguhan cuti gagal diproses.";
+                     errors?.status ||
+                     errors?.alasan ||
+                     "Penangguhan cuti gagal diproses.";
                 suspendError.value = message;
             },
             onFinish: () => {

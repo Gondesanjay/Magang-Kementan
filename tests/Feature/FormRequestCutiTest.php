@@ -214,10 +214,10 @@ class FormRequestCutiTest extends TestCase
                 'anak_ke'    => 1,
             ]));
 
-        $res->assertStatus(302)
-            ->assertSessionHasErrors([
+        $res->assertStatus(422)
+            ->assertJsonValidationErrors([
                 'jenis_cuti' => 'Cuti Melahirkan hanya dapat diajukan oleh pegawai perempuan.',
-            ]);
+        ]);
     }
 
     // ================= BatalkanMandiriRequest =================

@@ -2,15 +2,16 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
 // Validasi form pengajuan cuti (CutiController@store).
-// Aturan bisnis lain (rentang tanggal, saldo, bentrok, dsb.) tetap di controller.
+// Aturan bisnis lain (rentang, saldo, bentrok) tetap di controller.
 class StoreCutiRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true; // rute sudah dilindungi middleware 'auth'
+        return true; // dilindungi middleware 'auth'
     }
 
     public function rules(): array
@@ -26,6 +27,25 @@ class StoreCutiRequest extends FormRequest
             'no_telp' => ['required', 'string', 'max:20'],
             'lampiran' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
         ];
+    }
+
+    // Cuti Melahirkan hanya untuk perempuan. NIP 18 digit: digit ke-15
+    // = jenis kelamin (1 = laki-laki, 2 = perempuan). Hanya diblokir
+    // bila pasti laki-laki; NIP yang tidak terbaca dibiarkan lolos.
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function ($v) {
+            if ($this->input('jenis_cuti') !== 'Cuti Melahirkan') {
+                return;
+            }
+
+            $nip = preg_replace('/\D/', '', (string) $this->user()->nip);
+            $lakiLaki = strlen($nip) === 18 && $nip[14] === '1';
+
+            if ($lakiLaki) {
+                $v->errors()->add('jenis_cuti', 'Cuti Melahirkan hanya dapat diajukan oleh pegawai perempuan.');
+            }
+        });
     }
 
     public function messages(): array

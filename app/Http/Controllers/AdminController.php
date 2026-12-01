@@ -1688,8 +1688,8 @@ class AdminController extends Controller
 
     // ================= GENERATE SALDO TAHUN BARU (TOMBOL MANUAL) =================
     // Dipanggil dari tombol "Generate Saldo Tahun Baru" di Rekap Kuota Detail.
-    // Hanya memanggil Artisan Command `saldo-cuti:generate-tahun-baru` yang sama
-    // dengan scheduler tiap 1 Januari, jadi hasil manual dan otomatis identik.
+    // Hanya memanggil Artisan Command `saldo-cuti:generate-tahun-baru` (tidak
+    // dijadwalkan otomatis), jadi hasil lewat tombol dan lewat terminal identik.
     //
     // Kode keluar command diperiksa. Bila command menolak (mis. tahun di luar
     // batas), pesannya dikembalikan sebagai error di field 'tahun' (tampil di

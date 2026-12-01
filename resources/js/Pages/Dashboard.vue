@@ -1289,7 +1289,7 @@ const confirmRejectCuti = () => {
 
     router.post(
         route("atasan.approval.reject", item.id),
-        { catatan: rejectModal.value.alasan.trim() },
+        { alasan: rejectModal.value.alasan.trim() },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -1594,13 +1594,14 @@ const getCatatanAtasanList = (item) => {
                 catatan: log.catatan || null,
             });
         } else {
+            const ditolak = item.status === "ditolak";
             hasil.push({
                 key: level,
                 level,
                 jabatan: LEVEL_JABATAN_MAP[level],
                 nama: getNamaPejabatLevel(item, level),
-                statusText: "Menunggu Persetujuan",
-                statusColorClass: "text-orange-500",
+                statusText: ditolak ? "Tidak diproses" : "Menunggu Persetujuan",
+                statusColorClass: ditolak ? "text-gray-400" : "text-orange-500",
                 catatan: null,
             });
         }

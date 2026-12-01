@@ -51,6 +51,11 @@ const props = defineProps({
         type: Array,
         default: null,
     },
+    // Syarat jenis cuti, dikirim CutiController@history (sama dengan Ajukan Cuti).
+    boleh_cuti_besar: { type: Boolean, default: true },
+    boleh_cuti_alasan_penting: { type: Boolean, default: true },
+    boleh_cuti_melahirkan: { type: Boolean, default: true },
+    masa_kerja_minimal_cuti_besar: { type: Number, default: 0 },
 });
 
 // Pengguna yang sedang login (dipakai untuk menentukan rute persetujuan
@@ -231,13 +236,35 @@ const opsiTahunFilter = computed(() =>
 
 const tahunFilterLabel = computed(() => String(tahun.value));
 
-const opsiJenisFilter = [
-    { value: "", label: "Semua Jenis Cuti" },
-    { value: "Cuti Tahunan", label: "Cuti Tahunan" },
-    { value: "Cuti Besar", label: "Cuti Besar" },
-    { value: "Cuti Melahirkan", label: "Cuti Melahirkan" },
-    { value: "Cuti Alasan Penting", label: "Cuti Alasan Penting" },
-];
+// Syarat tiap jenis cuti datang dari server (CutiController@history), sama
+// persis dengan halaman Ajukan Cuti. CutiController menjadi satu-satunya
+// sumber aturan; frontend tidak lagi membaca NIP sendiri.
+// Cuti Tahunan terbuka untuk semua pegawai.
+const opsiJenisFilter = computed(() => [
+    { value: "", label: "Semua Jenis Cuti", disabled: false },
+    { value: "Cuti Tahunan", label: "Cuti Tahunan", disabled: false },
+    {
+        value: "Cuti Besar",
+        label: props.boleh_cuti_besar
+            ? "Cuti Besar"
+            : `Cuti Besar (Belum memenuhi syarat masa kerja ${props.masa_kerja_minimal_cuti_besar} tahun)`,
+        disabled: !props.boleh_cuti_besar,
+    },
+    {
+        value: "Cuti Melahirkan",
+        label: props.boleh_cuti_melahirkan
+            ? "Cuti Melahirkan"
+            : "Cuti Melahirkan (Hanya untuk pegawai perempuan)",
+        disabled: !props.boleh_cuti_melahirkan,
+    },
+    {
+        value: "Cuti Alasan Penting",
+        label: props.boleh_cuti_alasan_penting
+            ? "Cuti Alasan Penting"
+            : "Cuti Alasan Penting (Hanya untuk PNS)",
+        disabled: !props.boleh_cuti_alasan_penting,
+    },
+]);
 
 // Opsi "Menunggu Lx" tetap mengikuti RUTE PERSETUJUAN pegawai yang login.
 // Opsi "Kedaluwarsa" DIHAPUS karena batas kedaluwarsa pengajuan sudah
@@ -255,7 +282,7 @@ const opsiStatusFilter = computed(() => [
 ]);
 
 const jenisFilterLabel = computed(() => {
-    const cocok = opsiJenisFilter.find(
+    const cocok = opsiJenisFilter.value.find(
         (o) => o.value === jenisCutiFilter.value,
     );
     return cocok ? cocok.label : "Semua Jenis Cuti";
@@ -293,6 +320,7 @@ const pilihTahunFilter = (opt) => {
 };
 
 const pilihJenisFilter = (opt) => {
+    if (opt.disabled) return;
     jenisCutiFilter.value = opt.value;
     tutupDropdown();
 };
@@ -766,7 +794,7 @@ const getIsiCatatanMentah = (text) => {
     }
 
     // Mengambil teks di dalam tanda kurung "( ... )".
-    const parenRegex = /([)]+)/;
+    const parenRegex = /\(([^)]+)\)/;
     const parenMatch = text.match(parenRegex);
     if (parenMatch && parenMatch[1]) {
         return parenMatch[1].trim();
@@ -1294,14 +1322,16 @@ const sortedRiwayatData = computed(() => {
                                     type="button"
                                     role="option"
                                     :title="opt.label"
-                                    :aria-selected="
-                                        jenisCutiFilter === opt.value
-                                    "
+                                    :aria-selected="jenisCutiFilter === opt.value"
+                                    :aria-disabled="!!opt.disabled"
+                                    :disabled="opt.disabled"
                                     @click="pilihJenisFilter(opt)"
                                     :class="
-                                        jenisCutiFilter === opt.value
-                                            ? 'bg-emerald-50 text-emerald-700 font-semibold cursor-pointer'
-                                            : 'text-gray-700 hover:bg-gray-50 cursor-pointer'
+                                        opt.disabled
+                                            ? 'text-gray-400 bg-gray-50 cursor-not-allowed'
+                                            : jenisCutiFilter === opt.value
+                                                ? 'bg-emerald-50 text-emerald-700 font-semibold cursor-pointer'
+                                                : 'text-gray-700 hover:bg-gray-50 cursor-pointer'
                                     "
                                     class="block w-full whitespace-normal break-words leading-tight px-3 py-2 text-left text-sm"
                                 >

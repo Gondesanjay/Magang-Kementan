@@ -113,7 +113,9 @@ class MonitoringCutiController extends Controller
             . 'dari ' . $pengajuan->pegawai->nama . ' yang butuh persetujuan Anda.'
             . ($susulan ? ' Cuti sudah dijalani sebelum diajukan.' : '');
 
-        foreach (Pegawai::penerimaApproval($roleTujuan) as $atasan) {
+        $penerima = Pegawai::penerimaApproval($roleTujuan);
+
+        foreach ($penerima as $atasan) {
             Notifikasi::create([
                 'pegawai_id'   => $atasan->id,
                 'pengajuan_id' => $pengajuan->id,
@@ -122,6 +124,22 @@ class MonitoringCutiController extends Controller
                 'tautan'       => route('atasan.approval'),
                 'is_read'      => false,
             ]);
+        }
+
+        // Tidak ada pejabat aktif di level tujuan: kabari Admin HR.
+        if ($penerima->isEmpty()) {
+            foreach (Pegawai::penerimaApproval(5) as $hr) {
+                Notifikasi::create([
+                    'pegawai_id'   => $hr->id,
+                    'pengajuan_id' => $pengajuan->id,
+                    'judul'        => 'Pengajuan Cuti Menggantung',
+                    'pesan'        => 'Pengajuan cuti ' . $pengajuan->pegawai->nama
+                        . ' menunggu persetujuan, tetapi tidak ada pejabat aktif di level tujuan. '
+                        . 'Periksa status jabatan di Kelola Pegawai.',
+                    'tautan'       => route('atasan.approval'),
+                    'is_read'      => false,
+                ]);
+            }
         }
     }
 
@@ -428,7 +446,7 @@ class MonitoringCutiController extends Controller
             ][$statusSaatIni];
 
             if ($request->action === 'reject') {
-                $alasanPenolakan = trim((string) $request->input('alasan', ''));
+                $alasanPenolakan = trim((string) ($request->input('alasan') ?? $request->input('catatan', '')));
                 if ($alasanPenolakan === '') {
                     $alasanPenolakan = 'Tidak disetujui';
                 }

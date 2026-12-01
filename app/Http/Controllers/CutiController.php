@@ -684,20 +684,38 @@ class CutiController extends Controller
         // Susulan = cuti sudah dimulai sebelum pengajuan dibuat. Kalimat
         // "dari {nama} yang butuh persetujuan Anda." sengaja dipertahankan.
         $susulan = $pengajuan->isSusulan();
-        foreach ($this->penerimaAtasan($user, (int) $targetRoleNotifikasi) as $atasan) {
-            Notifikasi::create([
-                'pegawai_id'   => $atasan->id,
-                'pengajuan_id' => $pengajuan->id,
-                'judul'        => 'Pengajuan Cuti Baru',
-                'pesan'        => 'Ada pengajuan cuti ' . ($susulan ? 'susulan' : 'baru')
-                    . ' dari ' . $user->nama . ' yang butuh persetujuan Anda.'
-                    . ($susulan ? ' Cuti sudah dijalani sebelum diajukan.' : ''),
-                'tautan'       => route('atasan.approval'),
-                'is_read'      => false,
-            ]);
-        }
+$penerima = $this->penerimaAtasan($user, (int) $targetRoleNotifikasi);
 
-        return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti berhasil dikirim.');
+foreach ($penerima as $atasan) {
+    Notifikasi::create([
+        'pegawai_id'   => $atasan->id,
+        'pengajuan_id' => $pengajuan->id,
+        'judul'        => 'Pengajuan Cuti Baru',
+        'pesan'        => 'Ada pengajuan cuti ' . ($susulan ? 'susulan' : 'baru')
+            . ' dari ' . $user->nama . ' yang butuh persetujuan Anda.'
+            . ($susulan ? ' Cuti sudah dijalani sebelum diajukan.' : ''),
+        'tautan'       => route('atasan.approval'),
+        'is_read'      => false,
+    ]);
+}
+
+// Tidak ada pejabat aktif di level tujuan: kabari Admin HR.
+if ($penerima->isEmpty()) {
+    foreach (Pegawai::penerimaApproval(5) as $hr) {
+        Notifikasi::create([
+            'pegawai_id'   => $hr->id,
+            'pengajuan_id' => $pengajuan->id,
+            'judul'        => 'Pengajuan Cuti Menggantung',
+            'pesan'        => 'Pengajuan cuti ' . $user->nama
+                . ' menunggu persetujuan, tetapi tidak ada pejabat aktif di level tujuan. '
+                . 'Periksa status jabatan di Kelola Pegawai.',
+            'tautan'       => route('atasan.approval'),
+            'is_read'      => false,
+        ]);
+    }
+}
+
+return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti berhasil dikirim.');
     }
 
     // 3. Riwayat pengajuan (dibatasi jendela tahun)
@@ -801,7 +819,11 @@ class CutiController extends Controller
             'hariLiburs' => HariLibur::orderBy('tanggal')->get(),
             'ada_atasan_l1' => $this->timKerjaPunyaAtasanL1($user->tim_kerja),
             'rute_level' => $this->hitungRuteLevel($user),
-            'tahun_saldo_tersedia' => $this->tahunSaldoTersedia($user->id),
+            'tahun_saldo_tersedia' => $this->tahunSaldoTersedia($user->id), 
+            'boleh_cuti_besar' => $this->hitungMasaKerjaTahun($user) >= self::MASA_KERJA_MINIMAL_CUTI_BESAR,
+            'boleh_cuti_alasan_penting' => $this->bolehCutiAlasanPenting($user),
+            'boleh_cuti_melahirkan' => $this->bolehCutiMelahirkan($user),
+            'masa_kerja_minimal_cuti_besar' => self::MASA_KERJA_MINIMAL_CUTI_BESAR,
         ]);
     }
 
