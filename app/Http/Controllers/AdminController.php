@@ -10,7 +10,9 @@ use App\Models\HariLibur;
 use App\Models\CutiDitangguhkan; // dipakai updateKoreksiLaporan() (total Tgh)
 use App\Models\KoreksiCutiBulanan; // koreksi Admin HR per bulan
 use App\Models\LogPerubahanSaldo; // jejak perubahan Terpakai & Tgh
+use App\Models\LogAudit; // jejak aksi sensitif Admin HR (reset/tambah/impor)
 use App\Services\CarryOverSaldoService;
+use App\Support\PasswordSementara;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -329,6 +331,20 @@ class AdminController extends Controller
                     ->orWhereNull('status_aktif');
             })
             ->exists();
+    }
+
+    // ================= HELPER: LOG AUDIT =================
+    // Mencatat siapa melakukan aksi sensitif, pada siapa, dan kapan.
+    // Password TIDAK PERNAH dicatat di sini.
+    private function catatAudit(Request $request, string $aksi, ?int $pegawaiId = null, ?string $keterangan = null): void
+    {
+        LogAudit::create([
+            'admin_id' => $request->user()?->id,
+            'pegawai_id' => $pegawaiId,
+            'aksi' => $aksi,
+            'keterangan' => $keterangan !== null ? Str::limit($keterangan, 480) : null,
+            'ip' => $request->ip(),
+        ]);
     }
 
     // ================= HELPER: EKSTRAK TANGGAL MASUK DARI NIP =================
@@ -1055,6 +1071,8 @@ class AdminController extends Controller
             return back()->with('success', "NIP {$request->nip} sebelumnya pernah dihapus. Data pegawai dipulihkan dan diperbarui, riwayat cutinya tetap utuh. Password lama tetap berlaku.");
         }
 
+        $passwordSementara = PasswordSementara::buat();
+
         $pegawai = Pegawai::create([
             'nip' => $request->nip,
             'nama' => $request->nama,
@@ -1068,7 +1086,7 @@ class AdminController extends Controller
             'alamat_domisili' => $request->alamat_domisili,
             // Default 'Aktif' bila tidak dikirim dari form
             'status_aktif' => $request->status_aktif ?? 'Aktif',
-            'password' => Hash::make('password123'),
+            'password' => Hash::make($passwordSementara),
             'is_first_login' => true,
         ]);
 
@@ -1083,7 +1101,18 @@ class AdminController extends Controller
             'carry_forward_normal' => $request->carry_forward_normal ?? 0,
         ]);
 
-        return back()->with('success', 'Data pegawai berhasil ditambahkan.');
+        $this->catatAudit($request, 'tambah_pegawai', $pegawai->id, "NIP {$pegawai->nip}");
+
+        return back()
+            ->with('success', 'Data pegawai berhasil ditambahkan.')
+            ->with('password_sementara', [
+                'jenis' => 'tambah',
+                'daftar' => [[
+                    'nip' => $pegawai->nip,
+                    'nama' => $pegawai->nama,
+                    'password' => $passwordSementara,
+                ]],
+            ]);
     }
 
     // ---> Mengupdate Data Pegawai dari Modal Edit <---
@@ -1320,6 +1349,7 @@ class AdminController extends Controller
         $inserted = 0;
         $updated = 0;
         $skipped = 0;
+        $kredensialBaru = []; // hanya untuk akun yang BARU dibuat
         $tahunIni = (int) date('Y');
 
         for ($i = $barisHeader + 1; $i < count($rows); $i++) {
@@ -1418,14 +1448,22 @@ class AdminController extends Controller
                 $pegawai->update($dataUmum);
                 $isBaru = false;
             } else {
+                $passwordSementara = PasswordSementara::buat();
+
                 $pegawai = Pegawai::create([
                     'nip' => $nip,
                     ...$dataUmum,
                     'status_aktif' => 'Aktif',
-                    'password' => Hash::make('password123'),
+                    'password' => Hash::make($passwordSementara),
                     'is_first_login' => true,
                 ]);
                 $isBaru = true;
+
+                $kredensialBaru[] = [
+                    'nip' => $nip,
+                    'nama' => $nama,
+                    'password' => $passwordSementara,
+                ];
             }
 
             // Daftarkan ke Rekap Kuota Cuti tahun berjalan bila belum ada
@@ -1450,10 +1488,26 @@ class AdminController extends Controller
             }
         }
 
-        return back()->with(
+        $this->catatAudit(
+            $request,
+            'impor_pegawai',
+            null,
+            "baru {$inserted}, diperbarui {$updated}, dilewati {$skipped}"
+        );
+
+        $respons = back()->with(
             'success',
             "Berhasil mengimpor: {$inserted} pegawai baru ditambahkan, {$updated} pegawai diperbarui. {$skipped} baris dilewati (data kosong, role/level tidak dikenali, atau role Admin)."
         );
+
+        if (!empty($kredensialBaru)) {
+            $respons->with('password_sementara', [
+                'jenis' => 'impor',
+                'daftar' => $kredensialBaru,
+            ]);
+        }
+
+        return $respons;
     }
 
     private function mapRoleOrLevelTeks(string $teks): ?int
@@ -1477,16 +1531,129 @@ class AdminController extends Controller
     }
 
     // ---> Reset Password Pegawai yang Lupa Sandi <---
-    public function resetPasswordPegawai(int $id)
+    public function resetPasswordPegawai(Request $request, int $id)
     {
         $pegawai = Pegawai::findOrFail($id);
 
-        $pegawai->update([
-            'password' => Hash::make('password123'),
-            'is_first_login' => true,
+        // Akun Admin HR tidak boleh direset admin lain (admin pereset akan
+        // melihat password-nya, sehingga bisa mengambil alih akun itu).
+        abort_if(
+            (int) $pegawai->role_id === self::ROLE_ID_ADMIN,
+            403,
+            'Password akun Admin HR tidak dapat direset lewat menu ini.'
+        );
+
+        $passwordSementara = PasswordSementara::buat();
+
+        // Ganti password dan catat audit dalam satu transaksi.
+        DB::transaction(function () use ($pegawai, $passwordSementara, $request) {
+            $pegawai->update([
+                'password' => Hash::make($passwordSementara),
+                'is_first_login' => true,
+            ]);
+
+            $this->catatAudit($request, 'reset_password', $pegawai->id, "NIP {$pegawai->nip}");
+        });
+
+        return back()
+            ->with('success', "Password untuk {$pegawai->nama} berhasil direset. Pegawai wajib menggantinya saat login berikutnya.")
+            ->with('password_sementara', [
+                'jenis' => 'reset',
+                'daftar' => [[
+                    'nip' => $pegawai->nip,
+                    'nama' => $pegawai->nama,
+                    'password' => $passwordSementara,
+                ]],
+            ]);
+    }
+
+    // ---> Unduh daftar password sementara sebagai Excel <---
+    // Tidak disimpan di server dan password tidak masuk log.
+    public function unduhPasswordSementara(Request $request)
+    {
+        abort_unless((int) $request->user()->role_id === self::ROLE_ID_ADMIN, 403);
+
+        $data = $request->validate([
+            'daftar' => ['required', 'array', 'min:1', 'max:1000'],
+            'daftar.*.nip' => ['required', 'string', 'max:50'],
+            'daftar.*.nama' => ['required', 'string', 'max:255'],
+            'daftar.*.password' => ['required', 'string', 'max:64'],
         ]);
 
-        return back()->with('success', "Password untuk {$pegawai->nama} berhasil direset ke default. Pegawai wajib menggantinya saat login berikutnya.");
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Password Sementara');
+
+        // Judul
+        $sheet->mergeCells('A1:D1');
+        $sheet->setCellValue('A1', 'DAFTAR KATA SANDI SEMENTARA PEGAWAI');
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 13, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1D9E75']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(26);
+
+        // Header tabel
+        foreach (['No', 'NIP', 'Nama', 'Kata Sandi Sementara'] as $i => $judul) {
+            $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1) . '3', $judul);
+        }
+        $sheet->getStyle('A3:D3')->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 10, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '26215C']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+
+        $baris = 4;
+        foreach ($data['daftar'] as $i => $d) {
+            $sheet->setCellValue("A{$baris}", $i + 1);
+            $this->tulisTeksAman($sheet, "B{$baris}", $d['nip']);
+            $this->tulisTeksAman($sheet, "C{$baris}", $d['nama']);
+            $this->tulisTeksAman($sheet, "D{$baris}", $d['password']);
+
+            $sheet->getStyle("A{$baris}:D{$baris}")->applyFromArray([
+                'font' => ['name' => 'Arial', 'size' => 10],
+                'fill' => $i % 2 === 1
+                    ? ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F4F8F0']]
+                    : [],
+            ]);
+            $sheet->getStyle("D{$baris}")->getFont()->setName('Consolas')->setBold(true);
+            $sheet->getStyle("A{$baris}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $baris++;
+        }
+
+        $akhirData = $baris - 1;
+        $sheet->getStyle("A3:D{$akhirData}")->getBorders()->getAllBorders()
+            ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('B4B2A9');
+
+        // Catatan rahasia
+        $sheet->mergeCells('A' . ($akhirData + 2) . ':D' . ($akhirData + 2));
+        $sheet->setCellValue(
+            'A' . ($akhirData + 2),
+            'RAHASIA: berisi kata sandi aktif. Pegawai wajib menggantinya saat login pertama. Hapus file ini setelah dibagikan.'
+        );
+        $sheet->getStyle('A' . ($akhirData + 2))->applyFromArray([
+            'font' => ['name' => 'Arial', 'size' => 9, 'italic' => true, 'color' => ['rgb' => '92400E']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FEF3C7']],
+            'alignment' => ['wrapText' => true, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension($akhirData + 2)->setRowHeight(30);
+
+        foreach (['A' => 6, 'B' => 24, 'C' => 38, 'D' => 26] as $kolom => $lebar) {
+            $sheet->getColumnDimension($kolom)->setWidth($lebar);
+        }
+        $sheet->freezePane('A4');
+
+        $this->catatAudit($request, 'unduh_password_sementara', null, count($data['daftar']) . ' akun');
+
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, 'password-sementara-' . date('Y-m-d') . '.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     // ---> Menghapus Data Pegawai (hanya untuk koreksi kesalahan administratif) <---

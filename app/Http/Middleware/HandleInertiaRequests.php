@@ -53,6 +53,8 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn() => $request->session()->get('success'),
                 'error'   => fn() => $request->session()->get('error'),
+                // Password sementara: tampil SEKALI setelah tambah / reset / impor
+                'password_sementara' => fn() => $request->session()->get('password_sementara'),
             ],
             // Notifikasi: HANYA milik user login, 5 terbaru, dan HANYA kolom
             // yang dipakai frontend (pegawai_id & kolom internal tidak ikut).

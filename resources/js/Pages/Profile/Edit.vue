@@ -536,8 +536,8 @@ const updatePassword = () => {
                                     </div>
                                 </dl>
                                 <p class="mt-2 text-[11px] text-slate-400">
-                                    Data ini dikelola oleh Admin SDM. Hubungi
-                                    Admin SDM jika ada yang perlu diperbaiki.
+                                    Data ini dikelola oleh Admin HR. Hubungi
+                                    Admin HR jika ada yang perlu diperbaiki.
                                 </p>
                             </div>
                             <div

@@ -6,6 +6,7 @@ use App\Models\Pegawai;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -51,19 +52,14 @@ class LoginRequest extends FormRequest
         $akun = Pegawai::where('nip', $this->input('nip'))->first();
 
         if ($akun === null) {
-            RateLimiter::hit($this->throttleKey(), 300);
+            // Samakan waktu respons dengan NIP yang terdaftar (cegah enumerasi lewat timing).
+            Hash::make((string) $this->input('password'));
 
-            throw ValidationException::withMessages([
-                'nip' => 'NIP tidak terdaftar.',
-            ]);
+            $this->gagalLogin();
         }
 
         if (! Auth::attempt($this->only('nip', 'password'), $this->boolean('remember'))) {
-            RateLimiter::hit($this->throttleKey(), 300);
-
-            throw ValidationException::withMessages([
-                'password' => 'Password yang Anda masukkan salah.',
-            ]);
+            $this->gagalLogin();
         }
 
         $status = Auth::user()->status_aktif ?: 'Aktif';
@@ -78,6 +74,21 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+    }
+
+    /**
+     * Satu pesan untuk semua kegagalan (NIP tidak ada / password salah),
+     * agar NIP yang terdaftar tidak bisa ditebak.
+     *
+     * @throws ValidationException
+     */
+    private function gagalLogin(): never
+    {
+        RateLimiter::hit($this->throttleKey(), 300);
+
+        throw ValidationException::withMessages([
+            'nip' => 'NIP atau kata sandi yang Anda masukkan salah.',
+        ]);
     }
 
     /**

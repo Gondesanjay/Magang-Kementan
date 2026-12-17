@@ -1,11 +1,8 @@
 <script setup>
 import { Head, Link, useForm } from "@inertiajs/vue3";
-import { ref } from "vue";
+import { ref, computed } from "vue";
 
 defineProps({
-    canResetPassword: {
-        type: Boolean,
-    },
     status: {
         type: String,
     },
@@ -34,6 +31,52 @@ const showModalLupaPassword = ref(false);
 const handleForgotPassword = () => {
     showModalLupaPassword.value = true;
 };
+
+// ================= KONTAK WHATSAPP ADMIN HR =================
+// GANTI nomor di bawah dengan nomor Admin HR yang sebenarnya.
+// NOMOR_WA_ADMIN  : format internasional, awali 62, tanpa +, spasi, atau 0 di depan.
+//                   Contoh: 0812-3456-7890 menjadi 6281234567890
+// NOMOR_WA_TAMPIL : format yang dibaca pengguna.
+const NOMOR_WA_ADMIN = "6285179772874";
+const NOMOR_WA_TAMPIL = "0851-7977-2874";
+
+// Baris "Nama" sengaja dikosongkan: sistem belum tahu siapa pengguna di
+// halaman login, jadi nama dilengkapi sendiri oleh pengguna di WhatsApp.
+// NIP terisi otomatis bila sudah diketik di form.
+const buatLinkWa = (baris) =>
+    `https://wa.me/${NOMOR_WA_ADMIN}?text=${encodeURIComponent(baris.join("\n"))}`;
+
+// Pesan reset kata sandi.
+const linkWaReset = computed(() => {
+    const nip = (form.nip || "").trim();
+    return buatLinkWa([
+        "Halo Admin HR,",
+        "",
+        "Saya memohon reset kata sandi akun SICA.",
+        "",
+        "Nama : ",
+        `NIP : ${nip}`,
+        "",
+        "Mohon bantuannya. Terima kasih.",
+    ]);
+});
+
+// Pesan kendala teknis (nomor sama dengan Admin HR).
+const linkWaKendala = computed(() => {
+    const nip = (form.nip || "").trim();
+    return buatLinkWa([
+        "Halo Admin HR,",
+        "",
+        "Saya mengalami kendala teknis pada aplikasi SICA.",
+        "",
+        "Nama : ",
+        `NIP : ${nip}`,
+        "Kendala : ",
+        "",
+        "Mohon bantuannya. Terima kasih.",
+    ]);
+});
+// ================= END KONTAK WHATSAPP =================
 </script>
 
 <template>
@@ -148,7 +191,7 @@ const handleForgotPassword = () => {
                             required
                             autofocus
                             autocomplete="username"
-                            placeholder="1999088777"
+                            placeholder="Masukkan NIP Anda"
                         />
                         <div
                             v-if="form.errors.nip"
@@ -282,12 +325,11 @@ const handleForgotPassword = () => {
 
                     <div class="text-center pt-2">
                         <button
-                            v-if="canResetPassword"
                             type="button"
                             @click.prevent="handleForgotPassword"
                             class="text-[13px] font-bold text-slate-700 hover:text-emerald-700 transition-colors hover:underline bg-transparent border-none cursor-pointer p-0"
                         >
-                            Lupa password?
+                            Lupa kata sandi?
                         </button>
                     </div>
                 </form>
@@ -385,7 +427,7 @@ const handleForgotPassword = () => {
                             </li>
                             <li>
                                 Masukkan kata sandi. Jika baru pertama kali
-                                login, gunakan password bawaan dari Admin SDM.
+                                login, gunakan kata sandi sementara dari Admin HR.
                             </li>
                             <li>
                                 Klik tombol hijau
@@ -409,12 +451,18 @@ const handleForgotPassword = () => {
                                 secara mandiri.
                             </li>
                             <li>
-                                Hubungi Admin Kepegawaian atau atasan langsung
-                                untuk reset kata sandi.
+                                Hubungi Admin HR via WhatsApp untuk reset kata sandi:
+                                <a
+                                    :href="linkWaReset"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="font-bold text-emerald-700 hover:underline"
+                                    >{{ NOMOR_WA_TAMPIL }}</a
+                                >.
                             </li>
                             <li>
                                 Setelah login dengan kata sandi sementara,
-                                segera perbarui di menu Pengaturan Akun.
+                                Anda akan diminta membuat kata sandi baru.
                             </li>
                         </ul>
                     </div>
@@ -439,12 +487,22 @@ const handleForgotPassword = () => {
                                 >Kendala Teknis?</strong
                             >
                             <span
-                                class="text-emerald-700 text-xs leading-relaxed"
+                                class="text-emerald-700 text-xs leading-relaxed block"
                             >
-                                Hubungi Biro Organisasi dan Kepegawaian
-                                (Subkoordinator Disiplin dan Penghargaan)
-                                melalui Helpdesk Internal.
+                                Hubungi Admin HR melalui WhatsApp dan
+                                jelaskan kendala yang Anda alami.
                             </span>
+                            <a
+                                :href="linkWaKendala"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition-colors shadow-sm"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35zM12.04 21.5c-1.77 0-3.5-.48-5.01-1.37l-.36-.21-3.72.98 1-3.63-.24-.37a9.42 9.42 0 01-1.44-5.03c0-5.2 4.24-9.44 9.46-9.44 2.52 0 4.9.98 6.68 2.77a9.37 9.37 0 012.76 6.68c0 5.2-4.25 9.62-9.13 9.62zM12.04 1.5C6.2 1.5 1.46 6.23 1.46 12.06c0 1.86.49 3.68 1.41 5.28L1.4 22.5l5.28-1.38a10.56 10.56 0 005.36 1.46c5.84 0 10.58-4.74 10.58-10.56 0-2.82-1.1-5.47-3.1-7.46A10.5 10.5 0 0012.04 1.5z"/>
+                                </svg>
+                                Chat WhatsApp ({{ NOMOR_WA_TAMPIL }})
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -496,8 +554,8 @@ const handleForgotPassword = () => {
                         Bantuan Kata Sandi
                     </h3>
                     <p class="mb-4 text-sm text-slate-500 leading-relaxed">
-                        Silakan hubungi bagian Kepegawaian atau Admin SDM untuk
-                        mengatur ulang kata sandi akun Anda.
+                       Silakan hubungi Admin HR untuk mengatur ulang kata sandi
+                       akun Anda. Sebutkan NIP Anda saat menghubungi.
                     </p>
                     <div
                         class="mb-6 p-3.5 bg-slate-50 border border-slate-100 rounded-xl"
@@ -509,14 +567,26 @@ const handleForgotPassword = () => {
                             >
                         </p>
                     </div>
-                    <div>
+                    <div class="space-y-2.5">
+                        <a
+                            :href="linkWaReset"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white rounded-xl shadow-sm hover:shadow-md transition-all"
+                            style="background: linear-gradient(135deg, #047857, #059669)"
+                        >
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35zM12.04 21.5c-1.77 0-3.5-.48-5.01-1.37l-.36-.21-3.72.98 1-3.63-.24-.37a9.42 9.42 0 01-1.44-5.03c0-5.2 4.24-9.44 9.46-9.44 2.52 0 4.9.98 6.68 2.77a9.37 9.37 0 012.76 6.68c0 5.2-4.25 9.62-9.13 9.62zM12.04 1.5C6.2 1.5 1.46 6.23 1.46 12.06c0 1.86.49 3.68 1.41 5.28L1.4 22.5l5.28-1.38a10.56 10.56 0 005.36 1.46c5.84 0 10.58-4.74 10.58-10.56 0-2.82-1.1-5.47-3.1-7.46A10.5 10.5 0 0012.04 1.5z"/>
+                            </svg>
+                            Chat WhatsApp Admin HR
+                        </a>
+                        <p class="text-xs text-slate-500">{{ NOMOR_WA_TAMPIL }}</p>
                         <button
                             @click="showModalLupaPassword = false"
                             type="button"
-                            class="w-full px-4 py-2.5 text-sm font-semibold text-white rounded-xl shadow-sm hover:shadow-md transition-all"
-                            style="background: linear-gradient(135deg, #047857, #059669)"
+                            class="w-full px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
                         >
-                            Mengerti / Tutup
+                            Tutup
                         </button>
                     </div>
                 </div>

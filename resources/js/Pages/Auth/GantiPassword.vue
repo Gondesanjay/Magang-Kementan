@@ -94,7 +94,7 @@ const submit = () => {
                     </svg>
                     <p class="text-xs leading-relaxed font-medium">
                         Ini adalah kali pertama Anda masuk. Demi keamanan sistem,
-                        ubah kata sandi bawaan menjadi kata sandi baru sebelum
+                        ubah kata sandi sementara menjadi kata sandi baru sebelum
                         melanjutkan.
                     </p>
                 </div>

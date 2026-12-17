@@ -6,13 +6,69 @@
     <meta charset="UTF-8">
     <title>Surat Persetujuan Cuti - {{ $pegawai->nama }}</title>
     <style>
+        /* Margin halaman diatur lewat @page (bukan padding body) supaya tidak
+           menumpuk dengan margin bawaan DomPDF. Sebelumnya margin atas/bawah
+           menumpuk sehingga tanda tangan terdorong ke halaman 2. */
+        @page {
+            margin: 1.2cm 2.5cm 1.2cm 2.5cm;
+        }
+
         body {
             font-family: 'Times New Roman', Times, serif;
             font-size: 12pt;
             line-height: 1.5;
-            padding: 2cm 1.5cm;
+            padding: 0;
+            margin: 0;
             color: #000;
         }
+
+
+        /* ================= KOP SURAT ================= */
+        .kop {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: Helvetica, Arial, sans-serif;
+            color: #1f4e9c;
+            line-height: 1.25;
+        }
+
+        .kop td {
+            vertical-align: middle;
+        }
+
+        .kop-logo {
+            width: 100px;
+        }
+
+        .kop-teks {
+            text-align: center;
+        }
+
+        .kop-negara {
+            font-size: 11pt;
+        }
+
+        .kop-kementerian {
+            font-size: 16pt;
+            font-weight: bold;
+        }
+
+        .kop-alamat {
+            font-size: 8pt;
+        }
+
+        .kop-garis-tebal {
+            border-bottom: 3px solid #1f4e9c;
+            margin-top: 6px;
+        }
+
+        .kop-garis-tipis {
+            border-bottom: 1px solid #1f4e9c;
+            margin-top: 2px;
+            margin-bottom: 24px;
+        }
+
+        /* ================= END KOP SURAT ================= */
 
 
         .title {
@@ -64,9 +120,10 @@
 
         .signature-table {
             width: 100%;
-            margin-top: 60px;
+            margin-top: 40px;
             text-align: center;
             border-collapse: collapse;
+            page-break-inside: avoid;
         }
 
 
@@ -126,7 +183,48 @@
     // Anak ke-berapa: hanya relevan untuk Cuti Melahirkan.
     $tampilAnakKe = stripos($pengajuan->jenis_cuti ?? '', 'melahirkan') !== false
     && !empty($pengajuan->anak_ke);
+
+    // ================= TEKS KOP SURAT =================
+    // Disalin dari kop surat resmi Kementerian Pertanian (surat Biro Perencanaan
+    // Nomor B-2054/HM.250/A.1/07/2026). Bila alamat atau kontak berubah,
+    // ubah di sini saja.
+    $kopLogo = public_path('images/logo-kementan.png');
+    $kopNegara = 'REPUBLIK INDONESIA';
+    $kopKementerian = 'KEMENTERIAN PERTANIAN';
+    $kopBaris = [
+    'JALAN HARSONO RM NOMOR 3 PASAR MINGGU, JAKARTA 12550',
+    'KOTAK POS 83/1200/PASARMINGGU',
+    'TELEPON (021) 7804116 – 7806131, FAKSIMILI (021) 7816180',
+    'WEBSITE : https://pertanian.go.id',
+    ];
+    // ================= END TEKS KOP SURAT =================
     @endphp
+
+
+    {{-- ================= KOP SURAT ================= --}}
+    <table class="kop">
+        <tr>
+            <td class="kop-logo">
+                @if(is_file($kopLogo))
+                <img src="{{ $kopLogo }}" style="width: 90px; height: auto;" alt="Logo Kementan">
+                @endif
+            </td>
+            <td class="kop-teks">
+                <div class="kop-negara">{{ $kopNegara }}</div>
+                <div class="kop-kementerian">{{ $kopKementerian }}</div>
+                <div style="margin-top: 4px;">
+                    @foreach($kopBaris as $baris)
+                    <div class="kop-alamat">{{ $baris }}</div>
+                    @endforeach
+                </div>
+            </td>
+            {{-- Kolom kosong selebar logo agar teks tepat di tengah halaman --}}
+            <td class="kop-logo"></td>
+        </tr>
+    </table>
+    <div class="kop-garis-tebal"></div>
+    <div class="kop-garis-tipis"></div>
+    {{-- ================= END KOP SURAT ================= --}}
 
 
     <div class="title">LEMBAR PERSETUJUAN CUTI</div>
@@ -199,7 +297,7 @@
     {{-- Pemohon = Kepala Biro (L4): tanpa blok tanda tangan L3/L4 --}}
     <div style="margin-top: 50px; text-align: right;">
         <div style="display: inline-block; text-align: center;">
-            Jakarta, {{ \Carbon\Carbon::now()->locale('id')->translatedFormat('d F Y') }}<br>
+            Jakarta, {{ $tanggalSurat ?? '-' }}<br>
             Kepala Biro Perencanaan
             <div class="signature-name">{{ $pegawai->nama }}</div>
             NIP. {{ $pegawai->nip ?? '-' }}
@@ -219,7 +317,7 @@
             <td></td>
             <td>
                 <div class="signature-date">
-                    Jakarta, {{ \Carbon\Carbon::now()->locale('id')->translatedFormat('d F Y') }}
+                    Jakarta, {{ $tanggalSurat ?? '-' }}
                 </div>
                 Mengetahui,<br>
                 Pejabat Yang Berwenang Memberikan Cuti<br>
@@ -277,7 +375,7 @@
             <!-- Kolom Kanan: Pejabat Berwenang (L4 - Kepala Biro Perencanaan) -->
             <td>
                 <div class="signature-date">
-                    Jakarta, {{ \Carbon\Carbon::now()->locale('id')->translatedFormat('d F Y') }}
+                    Jakarta, {{ $tanggalSurat ?? '-' }}
                 </div>
                 Mengetahui,<br>
                 Pejabat Yang Berwenang Memberikan Cuti<br>

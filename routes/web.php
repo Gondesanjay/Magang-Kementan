@@ -135,6 +135,9 @@ Route::middleware(['auth', 'force.password', PreventBackHistory::class])->group(
         Route::post('/admin/pegawai', [AdminController::class, 'storePegawai'])->name('admin.pegawai.store');
         Route::put('/admin/pegawai/{id}', [AdminController::class, 'updatePegawai'])->name('admin.pegawai.update');
         Route::post('/admin/pegawai/import', [AdminController::class, 'importPegawai'])->name('admin.pegawai.import');
+        Route::post('/admin/pegawai/password-sementara/unduh', [AdminController::class, 'unduhPasswordSementara'])
+            ->middleware('throttle:20,1')
+            ->name('admin.pegawai.password-unduh');
         Route::post('/admin/pegawai/{id}/reset-password', [AdminController::class, 'resetPasswordPegawai'])->name('admin.pegawai.reset-password');
         Route::delete('/admin/pegawai/{id}', [AdminController::class, 'destroyPegawai'])->name('admin.pegawai.destroy');
 

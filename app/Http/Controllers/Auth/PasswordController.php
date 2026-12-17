@@ -17,7 +17,9 @@ class PasswordController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', Password::defaults(), 'confirmed'],
+            'password' => ['required', Password::defaults(), 'confirmed', 'different:current_password'],
+        ], [
+            'password.different' => 'Kata sandi baru tidak boleh sama dengan kata sandi saat ini.',
         ]);
 
         $request->user()->update([

@@ -35,7 +35,6 @@ class Pegawai extends Authenticatable
         'tanggal_masuk',
         'no_telepon',
         'alamat_domisili',
-        'email',
     ];
 
     protected $hidden = [

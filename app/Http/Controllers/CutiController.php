@@ -321,10 +321,18 @@ class CutiController extends Controller
             . 'Batalkan pengajuan tersebut terlebih dahulu atau pilih tanggal lain.';
     }
 
-    /** Cuti disetujui boleh dibatalkan pemiliknya kapan saja. */
+    /**
+     * Cuti disetujui hanya boleh dibatalkan pemiliknya SEBELUM tanggal mulai.
+     * Cuti yang hari ini sudah berjalan atau sudah lewat dikunci.
+     * Koreksi kasus khusus lewat jalur penangguhan Kepala Biro.
+     */
     private function bisaDibatalkanMandiri(PengajuanCuti $cuti): bool
     {
-        return $cuti->status === 'disetujui';
+        if ($cuti->status !== 'disetujui') {
+            return false;
+        }
+
+        return Carbon::parse($cuti->tanggal_mulai)->startOfDay()->gt(Carbon::today());
     }
 
     private function tahunTanpaSaldo(int $pegawaiId, string $mulai, string $selesai): ?int
@@ -844,6 +852,14 @@ return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti be
         $listKelompok = [];
         $pegawaiSelect = 'pegawai:id,nama,kelompok_substansi,tim_kerja,jabatan,foto_profil';
 
+        // [BY DESIGN - JANGAN DIUBAH] Audit keamanan temuan #5.
+        // Kalender Tim untuk Role 2 (Ketua Tim) dan Role 3 (Ketua Kelompok)
+        // sengaja mencakup SATU KELOMPOK SUBSTANSI, bukan hanya tim kerja
+        // masing-masing. Ini permintaan langsung mentor saat revisi lapangan
+        // (Status Tim Atasan dilihat per kelompok). Hanya cuti berstatus
+        // 'disetujui' yang tampil, dan kolom sensitif (keterangan, alamat,
+        // no_telp, lampiran) disembunyikan lewat makeHidden() di bawah.
+        // Dicatat Desember 2026. Jika aturan bisnis berubah, ubah di sini.
         if (in_array((int) $user->role_id, [2, 3], true)) {
             $query = PengajuanCuti::with($pegawaiSelect)
                 ->whereHas('pegawai', fn($q) => $q->where('kelompok_substansi', $user->kelompok_substansi)->where('id', '!=', $user->id));
@@ -943,6 +959,18 @@ return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti be
             ->where(fn($q) => $q->where('status_aktif', 'Aktif')->orWhereNull('status_aktif'))
             ->orderBy('id')->first();
 
+        // Tanggal surat = tanggal persetujuan akhir (L4), bukan tanggal unduh.
+        // approvalLogs sudah di-eager-load di atas, jadi tidak ada query tambahan.
+        $logAkhir = $pengajuan->approvalLogs
+            ->where('level_approval', 4)
+            ->where('keputusan', 'setuju')
+            ->sortByDesc('tanggal_keputusan')
+            ->first();
+
+        $tanggalSurat = $logAkhir?->tanggal_keputusan
+            ? Carbon::parse($logAkhir->tanggal_keputusan)->locale('id')->translatedFormat('d F Y')
+            : null;
+
         $pdf = Pdf::loadView('pdf.surat-cuti', [
             'pengajuan' => $pengajuan,
             'pegawai' => $pengajuan->pegawai,
@@ -952,6 +980,7 @@ return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti be
             'kabiro' => $kabiro,
             'pemohonKabiro' => (int) $pengajuan->pegawai->role_id === 6,
             'pemohonKasubag' => (int) $pengajuan->pegawai->role_id === 4,
+            'tanggalSurat' => $tanggalSurat,
         ])->setPaper('A4', 'portrait');
 
         $namaFile = 'Surat_Izin_Cuti_' . $pengajuan->pegawai->nama . '_' . $pengajuan->tanggal_mulai . '.pdf';
@@ -1013,7 +1042,7 @@ return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti be
         return back()->with('success', 'Pengajuan cuti berhasil dibatalkan.');
     }
 
-    // 7. Batalkan cuti yang sudah disetujui (kapan saja, wajib alasan)
+    // 7. Batalkan cuti yang sudah disetujui (hanya sebelum tanggal mulai, wajib alasan)
     public function batalkanMandiri(BatalkanMandiriRequest $request, int $id)
     {
         /** @var \App\Models\Pegawai $user */
@@ -1041,7 +1070,7 @@ return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti be
         if (!$cuti) {
             return redirect()->back()->with(
                 'error',
-                'Cuti ini tidak dapat dibatalkan (bukan milik Anda, atau statusnya sudah bukan disetujui).'
+                'Cuti ini tidak dapat dibatalkan (bukan milik Anda, statusnya bukan disetujui, atau cuti sudah dimulai/lewat).'
             );
         }
 

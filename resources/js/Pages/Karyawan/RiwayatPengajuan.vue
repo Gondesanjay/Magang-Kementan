@@ -396,8 +396,8 @@ const eksekusiBatalCuti = () => {
 // Tombol Batalkan untuk cuti disetujui TIDAK memeriksa status saja,
 // tetapi memakai flag `item.bisa_batal_mandiri` yang dikirim
 // CutiController@history. Aturan tunggalnya ada di
-// bisaDibatalkanMandiri() di backend: cuti boleh dibatalkan KAPAN SAJA
-// selama status masih "disetujui" (sebelum maupun sesudah cuti dimulai).
+// bisaDibatalkanMandiri() di backend: cuti boleh dibatalkan selama
+// status masih "disetujui" DAN tanggal mulai belum tiba.
 // Aturan tidak dihitung di sini, supaya jam perangkat pengguna tidak bisa
 // dimanipulasi. Server (CutiController@batalkanMandiri) tetap menolak
 // permintaan yang melanggar aturan yang sama.
@@ -1561,8 +1561,8 @@ const sortedRiwayatData = computed(() => {
                             <!-- Sudah disetujui -> Batalkan mandiri (wajib alasan).
                                  Kondisi memakai flag dari server (bisa_batal_mandiri), bukan
                                  item.status === 'disetujui'. Aturannya ada di
-                                 bisaDibatalkanMandiri() backend: boleh kapan saja selama
-                                 status masih disetujui. -->
+                                 bisaDibatalkanMandiri() backend: boleh selama status
+                                 disetujui dan tanggal mulai belum tiba. -->
                             <button
                                 v-else-if="item.bisa_batal_mandiri"
                                 type="button"
@@ -1584,6 +1584,15 @@ const sortedRiwayatData = computed(() => {
                                 </svg>
                                 Batalkan
                             </button>
+
+                            <!-- Disetujui tapi sudah dimulai/lewat: tombol dikunci -->
+                            <span
+                                v-else-if="item.status === 'disetujui'"
+                                title="Cuti yang sudah dimulai atau lewat tidak dapat dibatalkan"
+                                class="flex-1 min-w-0 inline-flex items-center justify-center px-2 py-2 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-xs font-semibold whitespace-nowrap cursor-not-allowed select-none"
+                            >
+                                Batalkan
+                            </span>
                         </div>
                     </div>
 
@@ -1813,7 +1822,7 @@ const sortedRiwayatData = computed(() => {
                                              Kondisi memakai flag dari server
                                              (bisa_batal_mandiri), bukan item.status === 'disetujui'.
                                              Aturannya ada di bisaDibatalkanMandiri() backend:
-                                             boleh kapan saja selama status masih disetujui.
+                                             boleh selama status disetujui dan tanggal mulai belum tiba.
                                              Bila flag false, baris ini jatuh ke tombol abu-abu
                                              (v-else) di bawah. -->
                                         <button
@@ -1843,6 +1852,11 @@ const sortedRiwayatData = computed(() => {
                                              atau cuti disetujui yang tidak lagi boleh dibatalkan -->
                                         <span
                                             v-else
+                                            :title="
+                                                item.status === 'disetujui'
+                                                    ? 'Cuti yang sudah dimulai atau lewat tidak dapat dibatalkan'
+                                                    : 'Pengajuan ini tidak dapat dibatalkan'
+                                            "
                                             class="inline-flex h-9 w-[96px] shrink-0 items-center justify-center gap-1 px-2 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-xs font-semibold cursor-not-allowed select-none"
                                         >
                                             Batalkan

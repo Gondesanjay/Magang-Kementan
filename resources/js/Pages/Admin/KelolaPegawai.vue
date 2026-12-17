@@ -8,96 +8,44 @@ import {
     onBeforeUnmount,
     nextTick,
 } from "vue";
-import { useForm, Head, router } from "@inertiajs/vue3";
+import { useForm, Head, router, usePage } from "@inertiajs/vue3";
 import MainLayout from "@/Layouts/MainLayout.vue";
 
-// Definisikan props dengan nilai default agar tidak error jika data dari backend kosong
 const props = defineProps({
-    // Setiap item pegawai membawa field `bisa_dihapus` (boolean) dari
-    // AdminController@kelolaPegawai. Dipakai untuk menentukan pop-up yang
-    // muncul saat tombol Hapus diklik (konfirmasi hapus / info tidak bisa dihapus)
-    // dan untuk menentukan checkbox pilih-banyak (hapus massal) aktif atau tidak.
-    pegawai: {
-        type: Array,
-        default: () => [],
-    },
-    // Daftar unik Kelompok Substansi dari database (dikirim AdminController@kelolaPegawai)
-    daftarKelompok: {
-        type: Array,
-        default: () => [],
-    },
-    // Daftar unik Tim Kerja dari seluruh kelompok (dikirim AdminController@kelolaPegawai)
-    daftarTimKerja: {
-        type: Array,
-        default: () => [],
-    },
-    // Pemetaan { "Nama Kelompok": ["Tim A", "Tim B"] } untuk dropdown Tim Kerja
-    timPerKelompok: {
-        type: [Object, Array],
-        default: () => ({}),
-    },
-    // Kelompok yang tidak punya tim kerja (Tim Kerja dikunci di form)
-    daftarKelompokTanpaTim: {
-        type: Array,
-        default: () => [],
-    },
-    // Daftar jabatan fungsional STAF (dropdown Jabatan untuk role Karyawan/Staf)
-    daftarJabatanFungsional: {
-        type: Array,
-        default: () => [],
-    },
-    // Versi berkelompok per rumpun: [{ label, options: [...] }] (opsional, dari controller).
-    // Kalau kosong, dropdown jabatan memakai daftar datar di atas.
-    daftarJabatanFungsionalGrup: {
-        type: Array,
-        default: () => [],
-    },
-    // Jabatan tetap per role_id: { 4: "Kepala Subbagian Tata Usaha", 6: "Kepala Biro Perencanaan" }
-    jabatanTetap: {
-        type: [Object, Array],
-        default: () => ({}),
-    },
-    // Jabatan fungsional yang dipakai Ketua (dropdown "Ubah jabatan fungsional")
-    daftarJabatanKetua: {
-        type: Array,
-        default: () => [],
-    },
-    // Versi berkelompok untuk jabatan Ketua (opsional, dari controller)
-    daftarJabatanKetuaGrup: {
-        type: Array,
-        default: () => [],
-    },
-    // Jabatan fungsional bawaan tiap Ketua: { "Tim Kerja X": "Perencana Ahli Muda", ... }
-    jabatanKetuaDefault: {
-        type: [Object, Array],
-        default: () => ({}),
-    },
-    // Kata sandi bawaan hasil reset (opsional, sebaiknya dikirim dari backend/config
-    // supaya tidak ditulis keras di antarmuka). Kalau kosong, teksnya tidak ditampilkan.
-    passwordDefault: {
-        type: String,
-        default: "",
-    },
-    // Pilihan jenis kepegawaian (PNS / PPPK), dikirim dari AdminController@kelolaPegawai
-    // CPNS dihapus sesuai permintaan
+    // Tiap pegawai membawa `bisa_dihapus` (boolean) dari AdminController@kelolaPegawai
+    pegawai: { type: Array, default: () => [] },
+    daftarKelompok: { type: Array, default: () => [] },
+    daftarTimKerja: { type: Array, default: () => [] },
+    // { "Nama Kelompok": ["Tim A", "Tim B"] }
+    timPerKelompok: { type: [Object, Array], default: () => ({}) },
+    // Kelompok tanpa tim kerja (kolom Tim Kerja dikunci)
+    daftarKelompokTanpaTim: { type: Array, default: () => [] },
+    daftarJabatanFungsional: { type: Array, default: () => [] },
+    // Versi berkelompok per rumpun: [{ label, options: [...] }] (opsional)
+    daftarJabatanFungsionalGrup: { type: Array, default: () => [] },
+    // Jabatan tetap per role_id: { 4: "Kepala Subbagian Tata Usaha", ... }
+    jabatanTetap: { type: [Object, Array], default: () => ({}) },
+    daftarJabatanKetua: { type: Array, default: () => [] },
+    daftarJabatanKetuaGrup: { type: Array, default: () => [] },
+    // Jabatan fungsional bawaan Ketua: { "Tim Kerja X": "Perencana Ahli Muda" }
+    jabatanKetuaDefault: { type: [Object, Array], default: () => ({}) },
     daftarStatusKepegawaian: {
         type: Array,
         default: () => ["PNS", "PPPK"],
     },
 });
 
-// ---> SISTEM PENDETEKSI ERROR OTOMATIS <---
+// ---> PENDETEKSI ERROR OTOMATIS <---
 const vueError = ref(null);
 onErrorCaptured((err) => {
     vueError.value = err.toString();
     console.error("VUE ERROR TERTANGKAP:", err);
-    return false; // Mencegah error merusak seluruh halaman
+    return false;
 });
 
 const muatUlangHalaman = () => window.location.reload();
 
-// Catatan: formatRole tetap memuat role 5 (Admin SDM) agar pegawai yang
-// sudah berstatus Admin SDM tetap tampil benar di tabel.
+// Role 5 (Admin SDM) tetap ada agar pegawai Admin SDM tampil benar di tabel.
 const formatRole = (roleId) => {
     const roles = {
         1: "Karyawan",
@@ -110,14 +58,12 @@ const formatRole = (roleId) => {
     return roles[roleId] || "Tidak Diketahui";
 };
 
-// ===================== FITUR SEARCH + FILTER + PAGINATION =====================
+// ===================== SEARCH + FILTER + PAGINATION =====================
 const searchNama = ref("");
 const selectedKelompokSubstansi = ref("");
-// Filter status kepegawaian (bawaan: hanya yang Aktif)
-const selectedStatus = ref("Aktif");
-// Filter status kepegawaian (PNS / PPPK / Belum diisi). Bawaan: semua.
+const selectedStatus = ref("Aktif"); // bawaan: hanya yang Aktif
+const selectedStatusKepegawaian = ref(""); // PNS / PPPK, bawaan: semua
 
-const selectedStatusKepegawaian = ref("");
 // Harus sama dengan STATUS_PEGAWAI di AdminController
 const daftarStatus = [
     "Aktif",
@@ -127,8 +73,7 @@ const daftarStatus = [
     "Meninggal Dunia",
 ];
 
-// ================= TANPA KELOMPOK =================
-// Nilai kosong / strip dari data lama ditampilkan sebagai "Tanpa Kelompok"
+// ----- Tanpa kelompok -----
 const LABEL_TANPA_KELOMPOK = "Tanpa Kelompok";
 
 const kosongKelompok = (nilai) => {
@@ -136,16 +81,13 @@ const kosongKelompok = (nilai) => {
     return s === "" || s === "-" || s === "–" || s === "—" || s === ".";
 };
 
-/** Label tampilan kelompok (strip / kosong → Tanpa Kelompok) */
 const labelKelompokTampil = (nilai) =>
     kosongKelompok(nilai) ? LABEL_TANPA_KELOMPOK : String(nilai).trim();
 
-/** Nilai filter internal untuk "tanpa kelompok" (pakai "-" agar cocok data lama) */
+// Nilai filter internal "tanpa kelompok" ("-" agar cocok dengan data lama)
 const NILAI_TANPA_KELOMPOK = "-";
-// ================= END TANPA KELOMPOK =================
 
-/** Kunci perbandingan kelompok: abaikan huruf besar/kecil & spasi berlebih
- *  (mis. "SUBBAGIAN TATA USAHA" dianggap sama dengan "Subbagian Tata Usaha") */
+// Kunci perbandingan: abaikan huruf besar/kecil & spasi berlebih
 const kunciKelompok = (nilai) =>
     String(nilai ?? "")
         .trim()
@@ -164,7 +106,6 @@ const filteredPegawai = computed(() => {
         const kelompokSubstansi = item?.kelompok_substansi || "";
         const status = item?.status_aktif || "Aktif";
 
-        // Filter kelompok: nilai kosong/strip cocok dengan pilihan "Tanpa Kelompok" ("-")
         const cocokKelompok = !selectedKelompokSubstansi.value
             ? true
             : kosongKelompok(selectedKelompokSubstansi.value)
@@ -187,10 +128,8 @@ const filteredPegawai = computed(() => {
 });
 
 const daftarKelompokSubstansi = computed(() => {
-    // Kumpulkan nilai unik; kosong/strip digabung jadi satu nilai internal "-".
-    // Nama yang sama hanya beda huruf besar/kecil digabung jadi satu pilihan;
-    // penulisan yang BUKAN kapital semua (mis. "Subbagian Tata Usaha")
-    // diutamakan dibanding "SUBBAGIAN TATA USAHA".
+    // Nilai unik; kosong/strip digabung jadi "-". Nama yang hanya beda huruf
+    // besar/kecil digabung, penulisan non-kapital diutamakan.
     const peta = new Map();
     let adaTanpa = false;
     const kapitalSemua = (s) => s === s.toUpperCase() && s !== s.toLowerCase();
@@ -208,23 +147,13 @@ const daftarKelompokSubstansi = computed(() => {
         }
     }
     const bernama = [...peta.values()].sort((a, b) => a.localeCompare(b));
-    // "Tanpa Kelompok" ditaruh di awal daftar (setelah "Semua Kelompok" di dropdown)
     return adaTanpa ? [NILAI_TANPA_KELOMPOK, ...bernama] : bernama;
 });
 
-// ================================================================
-// DROPDOWN FILTER KUSTOM (Kelompok Substansi & Status Kepegawaian)
-// Disamakan dengan dropdown di halaman Persetujuan Cuti / Dashboard /
-// Rekap Kuota Detail: tombol berikon, daftar SELALU terbuka ke bawah
-// dengan lebar SAMA dengan tombolnya, tinggi dibatasi (bisa di-scroll),
-// teks panjang membungkus (tidak terpotong) dan ada title untuk teks
-// utuh. Hanya satu dropdown terbuka sekaligus; menutup saat klik di luar
-// (elemen tanpa atribut data-dropdown) atau menekan Esc.
-// Nilai tetap disimpan di ref lama (selectedKelompokSubstansi,
-// selectedStatus) sehingga filteredPegawai, reset halaman & reset
-// pilihan hapus massal TIDAK berubah.
-// ================================================================
-const dropdownFilterTerbuka = ref(null); // 'kelompok' | 'status' | null
+// ----- Dropdown filter kustom (Kelompok, Status, Status Kepegawaian) -----
+// Satu dropdown terbuka sekaligus; tutup saat klik di luar (elemen tanpa
+// atribut data-dropdown) atau Esc. Nilai disimpan di ref filter di atas.
+const dropdownFilterTerbuka = ref(null); // 'kelompok' | 'status' | 'statusKepegawaian' | null
 
 const toggleDropdownFilter = (nama) => {
     dropdownFilterTerbuka.value =
@@ -301,8 +230,8 @@ const tutupDropdownFilterSaatKlikLuar = (event) => {
         dropdownFilterTerbuka.value = null;
     }
 };
-// ================= END DROPDOWN FILTER KUSTOM =================
 
+// ----- Pagination -----
 const totalPages = computed(() =>
     Math.max(1, Math.ceil(filteredPegawai.value.length / itemsPerPage)),
 );
@@ -324,14 +253,12 @@ watch(
     },
 );
 
-// Jaga halaman aktif tetap valid saat data berkurang (mis. setelah hapus
-// pegawai terakhir di halaman terakhir).
+// Jaga halaman aktif tetap valid saat data berkurang
 watch(totalPages, (total) => {
     if (currentPage.value > total) currentPage.value = total;
 });
 
-// Daftar nomor halaman yang ditampilkan (dengan "..." jika halaman banyak)
-// Contoh: 1 ... 4 5 6 ... 10
+// Nomor halaman dengan "..." (contoh: 1 ... 4 5 6 ... 10)
 const halamanTampil = computed(() => {
     const total = totalPages.value;
     const cur = currentPage.value;
@@ -355,15 +282,13 @@ const halamanTampil = computed(() => {
 const goToPage = (page) => {
     currentPage.value = Math.min(Math.max(page, 1), totalPages.value);
 };
-// ===================== END SEARCH + FILTER + PAGINATION =====================
 
-// State reaktivitas modal
+// ===================== STATE MODAL FORM =====================
 const isModalOpen = ref(false);
 const isEditMode = ref(false);
 const currentEditId = ref(null);
 
-// Role asli pegawai saat modal Edit dibuka (null saat Tambah).
-// Dipakai agar opsi "Admin SDM" stabil dan tidak ikut hilang saat dropdown diganti.
+// Role asli saat modal Edit dibuka (null saat Tambah); agar opsi "Admin SDM" stabil
 const roleAwalEdit = ref(null);
 
 const form = useForm({
@@ -380,15 +305,13 @@ const form = useForm({
     status_kepegawaian: "",
 });
 
-// ===================== DROPDOWN KELOMPOK SUBSTANSI & TIM KERJA (FORM) =====================
-// Nilai khusus pada dropdown untuk memunculkan input teks (menambah pilihan baru)
+// ===================== KELOMPOK SUBSTANSI & TIM KERJA (FORM) =====================
+// Nilai khusus dropdown untuk memunculkan input teks (menambah pilihan baru)
 const OPSI_BARU = "__opsi_baru__";
 
-// Jika true, field tampil sebagai input teks biasa (untuk mengetik nilai baru)
 const kelompokModeBaru = ref(false);
 const timKerjaModeBaru = ref(false);
 
-// Bandingkan teks tanpa peduli huruf besar/kecil & spasi berlebih
 const samaTeks = (a, b) =>
     String(a ?? "")
         .trim()
@@ -397,14 +320,12 @@ const samaTeks = (a, b) =>
         .trim()
         .toLowerCase();
 
-// Cari nilai di daftar opsi (abaikan huruf besar/kecil). Kalau ketemu, pakai
-// penulisan dari daftar; kalau tidak, kembalikan nilai aslinya.
+// Cari nilai di daftar opsi (abaikan huruf besar/kecil); pakai penulisan daftar
 const samakanDenganOpsi = (nilai, daftar) =>
     (daftar || []).find((opsi) => samaTeks(opsi, nilai)) ?? (nilai || "");
 
-// Opsi Kelompok Substansi = daftar dari controller (struktur resmi Biro +
-// kelompok yang ada di database). Kalau props kosong, pakai data pegawai.
-// Nilai yang sedang dipilih ditambahkan agar data lama tetap tampil saat edit.
+// Opsi kelompok: daftar controller, atau data pegawai jika kosong.
+// Nilai terpilih ditambahkan agar data lama tetap tampil saat edit.
 const opsiKelompokForm = computed(() => {
     const hasil = props.daftarKelompok.length
         ? [...props.daftarKelompok]
@@ -418,9 +339,7 @@ const opsiKelompokForm = computed(() => {
     return hasil;
 });
 
-// Opsi Tim Kerja = tim milik kelompok yang sedang dipilih.
-// Sumber utama: timPerKelompok dari controller. Kalau props kosong, pakai
-// data pegawai. Nilai yang sedang dipilih ditambahkan agar tidak hilang.
+// Opsi tim kerja: tim milik kelompok yang dipilih
 const opsiTimKerjaForm = computed(() => {
     const hasil = [];
     const tambah = (tim) => {
@@ -445,8 +364,7 @@ const opsiTimKerjaForm = computed(() => {
     return hasil;
 });
 
-// True jika kelompok yang dipilih memang tidak punya tim kerja
-// (mis. Subbagian Tata Usaha) -> kolom Tim Kerja dikunci.
+// Kelompok yang memang tidak punya tim kerja (mis. Subbagian Tata Usaha)
 const kelompokTanpaTim = computed(() => {
     if (kelompokModeBaru.value || !form.kelompok_substansi) return false;
     return props.daftarKelompokTanpaTim.some((k) =>
@@ -465,7 +383,7 @@ const onKelompokChange = (value) => {
         form.kelompok_substansi = value;
     }
 
-    // Ganti kelompok => pilihan tim kerja sebelumnya tidak berlaku lagi
+    // Ganti kelompok => pilihan tim sebelumnya tidak berlaku
     form.tim_kerja = "";
     timKerjaModeBaru.value = false;
 };
@@ -482,7 +400,6 @@ const onTimKerjaChange = (value) => {
     }
 };
 
-// Kembali dari input teks ke dropdown
 const kembaliKeDropdownKelompok = () => {
     resetFungsionalKetua();
     kelompokModeBaru.value = false;
@@ -503,12 +420,11 @@ const resetModeDropdown = () => {
     timKerjaModeBaru.value = false;
     resetJabatan();
 };
-// ===================== END DROPDOWN KELOMPOK & TIM KERJA =====================
 
-// ===================== DROPDOWN JABATAN & ATURAN ROLE (FORM) =====================
-// Bentuk isian jabatan mengikuti Hak Akses (role):
-//   1 = staf (pilih dari daftar), 2 = Ketua Tim, 3 = Ketua Kelompok,
-//   4 / 6 = jabatan tetap (Kasubag TU / Kepala Biro), lainnya = teks bebas.
+// ===================== JABATAN & ATURAN ROLE (FORM) =====================
+// Bentuk isian jabatan mengikuti role:
+//   1 = staf (daftar), 2 = Ketua Tim, 3 = Ketua Kelompok,
+//   4 / 6 = jabatan tetap, lainnya = teks bebas.
 const roleAktif = computed(() => Number(form.role_id));
 
 const jabatanJenis = computed(() => {
@@ -524,14 +440,11 @@ const perluAwalan = computed(() =>
     ["ketua_tim", "ketua_kelompok"].includes(jabatanJenis.value),
 );
 
-// Pilihan dropdown (nama jabatan fungsional) atau OPSI_BARU ("Lainnya")
-const jabatanPilihan = ref("");
-// Teks ketikan sendiri (untuk "Lainnya" atau role Admin)
-const jabatanTeks = ref("");
-// True jika admin memilih mengubah jabatan fungsional Ketua dari bawaan Excel
-const ubahFungsional = ref(false);
+const jabatanPilihan = ref(""); // pilihan dropdown atau OPSI_BARU
+const jabatanTeks = ref(""); // teks ketikan sendiri
+const ubahFungsional = ref(false); // Ketua mengubah jabatan fungsional bawaan
 
-// Awalan otomatis untuk Ketua: "Ketua Tim Kerja X / " atau "Ketua Kelompok Y / "
+// Awalan otomatis Ketua: "Ketua Tim Kerja X / " atau "Ketua Kelompok Y / "
 const awalanJabatan = computed(() => {
     if (jabatanJenis.value === "ketua_tim") {
         const tim = String(form.tim_kerja || "").trim();
@@ -544,7 +457,7 @@ const awalanJabatan = computed(() => {
     return "";
 });
 
-// Jabatan fungsional bawaan Ketua menurut Excel (dicari dari nama Tim / Kelompok)
+// Jabatan fungsional bawaan Ketua (dicari dari nama Tim / Kelompok)
 const fungsionalBawaan = computed(() => {
     let kunci = "";
     if (jabatanJenis.value === "ketua_tim") kunci = form.tim_kerja;
@@ -558,13 +471,11 @@ const fungsionalBawaan = computed(() => {
     return entri ? entri[1] : "";
 });
 
-// True = Ketua memakai jabatan fungsional bawaan (tanpa dropdown)
 const pakaiBawaan = computed(
     () =>
         perluAwalan.value && !!fungsionalBawaan.value && !ubahFungsional.value,
 );
 
-// Opsi dropdown: Ketua hanya 4 jabatan fungsional, staf memakai daftar penuh
 const opsiFungsional = computed(() =>
     perluAwalan.value
         ? props.daftarJabatanKetua
@@ -594,12 +505,11 @@ const jabatanGabungan = computed(() => {
     }
 });
 
-// Jaga form.jabatan selalu sama dengan hasil gabungan
 watch(jabatanGabungan, (nilai) => {
     form.jabatan = nilai;
 });
 
-// Salah ketik yang pernah masuk dari Excel -> penulisan yang benar
+// Salah ketik dari Excel -> penulisan yang benar
 const ALIAS_JABATAN = {
     "perencan ahli pertama": "Perencana Ahli Pertama",
 };
@@ -617,8 +527,7 @@ const resetJabatan = () => {
     dropdownJabatanBuka.value = false;
 };
 
-// Dipanggil saat Tim Kerja / Kelompok berganti: Ketua kembali ke jabatan
-// fungsional bawaan tim/kelompok yang baru. Jabatan staf tidak ikut direset.
+// Saat Tim / Kelompok berganti, Ketua kembali ke jabatan bawaan. Staf tidak direset.
 const resetFungsionalKetua = () => {
     if (!perluAwalan.value) return;
     resetJabatan();
@@ -626,8 +535,7 @@ const resetFungsionalKetua = () => {
 
 const kembaliKeBawaan = () => resetJabatan();
 
-// Isi state jabatan dari jabatan lama (dipanggil saat Edit, SETELAH role,
-// kelompok & tim kerja terisi).
+// Isi state jabatan dari jabatan lama (saat Edit, setelah role/kelompok/tim terisi)
 const muatJabatan = (jabatanLama) => {
     resetJabatan();
 
@@ -647,7 +555,7 @@ const muatJabatan = (jabatanLama) => {
         if (awalan && teks.toLowerCase().startsWith(awalan.toLowerCase())) {
             bagian = teks.slice(awalan.length);
         } else if (teks.includes(" / ")) {
-            // Data lama yang awalannya beda penulisan: ambil bagian sesudah " / "
+            // Awalan data lama beda penulisan: ambil bagian setelah " / "
             bagian = teks.slice(teks.lastIndexOf(" / ") + 3);
         }
     }
@@ -657,7 +565,7 @@ const muatJabatan = (jabatanLama) => {
     const cocok = cocokkanFungsional(bagian, opsiFungsional.value);
 
     if (jenis !== "staf") {
-        // Sama dengan bawaan Excel -> tidak perlu dianggap "diubah"
+        // Sama dengan bawaan Excel -> tidak dianggap "diubah"
         if (cocok && samaTeks(cocok, fungsionalBawaan.value)) return;
         ubahFungsional.value = true;
     }
@@ -670,10 +578,10 @@ const muatJabatan = (jabatanLama) => {
     }
 };
 
-// ---> Aturan struktur menurut Hak Akses (sesuai Excel) <---
-//   Kepala Biro (6)     : tanpa Kelompok & Tim Kerja
-//   Kasubag TU (4)      : Kelompok otomatis "Subbagian Tata Usaha", tanpa Tim Kerja
-//   Ketua Kelompok (3)  : tanpa Tim Kerja
+// Aturan struktur menurut role:
+//   Kepala Biro (6)    : tanpa Kelompok & Tim Kerja
+//   Kasubag TU (4)     : Kelompok otomatis "Subbagian Tata Usaha", tanpa Tim
+//   Ketua Kelompok (3) : tanpa Tim Kerja
 const NAMA_KELOMPOK_TU = "Subbagian Tata Usaha";
 
 const timDikunciRole = computed(() => [3, 4, 6].includes(roleAktif.value));
@@ -705,36 +613,28 @@ const terapkanAturanRole = () => {
     }
 };
 
-// Ganti role => isian jabatan sebelumnya tidak berlaku lagi
 const onRoleChange = () => {
     resetJabatan();
     terapkanAturanRole();
 };
-// ===================== END DROPDOWN JABATAN =====================
 
-// ===================== DROPDOWN JABATAN CUSTOM (SCROLL + MAX-HEIGHT) =====================
-// Pengganti <select> bawaan browser untuk pilihan Jabatan. Daftarnya berupa
-// kotak melayang (absolute) dengan tinggi tetap (max-h-60) + overflow-y-auto.
-// Daftar SELALU terbuka ke bawah; kalau melewati tepi bawah modal, modal
-// digulung otomatis (lihat watch di bagian dropdown form).
+// ===================== DROPDOWN JABATAN KUSTOM =====================
+// Kotak melayang (absolute), selalu ke bawah, max-h-60 + scroll.
 const dropdownJabatanBuka = ref(false);
-const dropdownJabatanRef = ref(null); // pembungkus (untuk deteksi klik di luar)
+const dropdownJabatanRef = ref(null); // untuk deteksi klik di luar
 
-// Tombol dikunci saat Ketua belum memilih Tim Kerja / Kelompok
+// Dikunci saat Ketua belum memilih Tim Kerja / Kelompok
 const jabatanDisabled = computed(
     () => perluAwalan.value && !awalanJabatan.value,
 );
 
-// Teks yang tampil di tombol pemicu
 const labelJabatanPilihan = computed(() =>
     jabatanPilihan.value === OPSI_BARU
         ? "Lainnya (ketik sendiri)..."
         : jabatanPilihan.value,
 );
 
-// Opsi untuk kotak daftar, selalu dalam bentuk grup [{ label, options }].
-// Memakai versi berkelompok dari controller kalau ada; kalau tidak, seluruh
-// opsi dimasukkan ke satu grup tanpa label (tampil sebagai daftar biasa).
+// Opsi selalu berbentuk grup [{ label, options }]; tanpa versi grup, satu grup tanpa label
 const opsiGrupJabatan = computed(() => {
     const grup = perluAwalan.value
         ? props.daftarJabatanKetuaGrup
@@ -745,7 +645,6 @@ const opsiGrupJabatan = computed(() => {
     return [{ label: "", options: opsiFungsional.value }];
 });
 
-// Judul grup hanya ditampilkan kalau memang ada lebih dari satu grup berlabel
 const tampilkanJudulGrup = computed(
     () =>
         opsiGrupJabatan.value.length > 1 &&
@@ -763,7 +662,6 @@ const pilihJabatan = (nilai) => {
     dropdownJabatanBuka.value = false;
 };
 
-// Tutup daftar kalau pengguna mengklik di luar komponen
 const tutupJikaKlikDiLuar = (event) => {
     if (
         dropdownJabatanBuka.value &&
@@ -773,24 +671,15 @@ const tutupJikaKlikDiLuar = (event) => {
         dropdownJabatanBuka.value = false;
     }
 };
-// ===================== END DROPDOWN JABATAN CUSTOM =====================
 
-// ===================== DROPDOWN KUSTOM DI DALAM FORM (TAMBAH / UBAH PEGAWAI) =====================
-// Pengganti <select> bawaan browser untuk Hak Akses, Kelompok Substansi,
-// Tim Kerja & Status Kepegawaian di modal Tambah Pegawai / Ubah Data Pegawai.
-// Daftar berupa kotak melayang selebar tombol, SELALU terbuka ke bawah dengan
-// tinggi tetap (max-h-60) + bisa di-scroll, teks panjang membungkus, hanya
-// satu yang terbuka sekaligus, tertutup saat klik di luar / Esc. Kalau daftar
-// melewati tepi bawah modal, modal digulung otomatis supaya seluruh daftar
-// terlihat. Nilai tetap disimpan di form.* sehingga submit ke server TIDAK
-// berubah.
-const dropdownFormTerbuka = ref(null); // 'role' | 'kelompok' | 'tim' | 'status' | null
+// ===================== DROPDOWN KUSTOM DI DALAM FORM =====================
+// Pengganti <select> untuk Hak Akses, Kelompok, Tim Kerja & Status.
+// Satu terbuka sekaligus; tutup saat klik di luar / Esc. Nilai tetap di form.*.
+const dropdownFormTerbuka = ref(null); // 'role' | 'kelompok' | 'tim' | 'status' | 'statusKepegawaian' | null
 
-// Daftar melayang: selalu ke bawah, tinggi tetap
 const KELAS_DAFTAR_FORM =
     "absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-md border border-gray-400 bg-white py-1 shadow-xl";
 
-// Tombol pemicu: border lebih tegas (gray-400) agar kotak mudah terlihat
 const kelasTombolForm = (field) => [
     "mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border bg-white px-3 py-2 text-left text-base sm:text-sm text-gray-900 shadow-sm cursor-pointer focus:outline-none focus:ring-2 disabled:bg-gray-100 disabled:text-gray-600 disabled:border-gray-300 disabled:cursor-not-allowed",
     form.errors[field]
@@ -798,7 +687,6 @@ const kelasTombolForm = (field) => [
         : "border-gray-400 hover:border-gray-500 focus:border-indigo-600 focus:ring-indigo-500",
 ];
 
-// Opsi dalam daftar: ringkas (40px), opsi terpilih lebih kontras
 const kelasOpsiForm = (aktif) => [
     "flex min-h-[40px] w-full items-center justify-between gap-2 whitespace-normal break-words px-3 py-2 text-left text-sm leading-tight cursor-pointer",
     aktif
@@ -806,10 +694,9 @@ const kelasOpsiForm = (aktif) => [
         : "text-gray-800 hover:bg-indigo-50 hover:text-indigo-700",
 ];
 
-// Warna teks tombol: nilai terisi = gelap, placeholder = abu-abu jelas terbaca
 const kelasLabelForm = (terisi) => (terisi ? "text-gray-900" : "text-gray-600");
 
-// Opsi dianggap terpilih hanya jika nilainya tidak kosong (placeholder tidak ikut disorot)
+// Placeholder (nilai kosong) tidak ikut disorot
 const opsiAktif = (sekarang, nilai) => nilai !== "" && sekarang === nilai;
 
 const toggleDropdownForm = (nama) => {
@@ -818,8 +705,7 @@ const toggleDropdownForm = (nama) => {
         dropdownFormTerbuka.value === nama ? null : nama;
 };
 
-// Opsi Hak Akses. Admin SDM hanya muncul jika pegawai yang diedit SUDAH
-// berperan Admin SDM sejak modal dibuka (roleAwalEdit).
+// Admin SDM hanya muncul jika pegawai yang diedit SUDAH Admin SDM (roleAwalEdit)
 const opsiRoleForm = computed(() => {
     const daftar = [
         { value: 1, label: "Karyawan / Staf" },
@@ -879,7 +765,7 @@ const pilihStatusForm = (nilai) => {
     dropdownFormTerbuka.value = null;
 };
 
-// Status Kepegawaian (PNS / PPPK) — terpisah dari status_aktif
+// Status Kepegawaian (PNS / PPPK), terpisah dari status_aktif
 const opsiStatusKepegawaianForm = computed(() =>
     props.daftarStatusKepegawaian.map((s) => ({ value: s, label: s })),
 );
@@ -893,8 +779,7 @@ const pilihStatusKepegawaianForm = (nilai) => {
     dropdownFormTerbuka.value = null;
 };
 
-// Saat daftar (dropdown form ATAU jabatan) terbuka, gulung modal secukupnya
-// supaya seluruh kotak daftar kelihatan, walau melewati tepi bawah modal.
+// Gulung modal supaya seluruh daftar terbuka terlihat
 const gulungKeDaftarTerbuka = () => {
     nextTick(() => {
         document.querySelector("[data-daftar-form]")?.scrollIntoView({
@@ -917,9 +802,8 @@ const tutupDropdownFormSaatKlikLuar = (event) => {
         dropdownFormTerbuka.value = null;
     }
 };
-// ===================== END DROPDOWN KUSTOM DI DALAM FORM =====================
 
-// ---> HELPER VALIDASI: class input berubah merah jika ada error dari Laravel <---
+// ---> Class input merah jika ada error dari Laravel <---
 const inputClass = (field) => [
     "mt-1 block w-full rounded-md shadow-sm min-h-[44px] text-base sm:text-sm text-gray-900",
     form.errors[field]
@@ -927,10 +811,8 @@ const inputClass = (field) => [
         : "border-gray-400 hover:border-gray-500 focus:border-indigo-600 focus:ring-indigo-500",
 ];
 
-// Jumlah field yang error (untuk banner ringkasan di atas form)
 const jumlahError = computed(() => Object.keys(form.errors).length);
 
-// Fungsi buka modal Tambah
 const openAddModal = () => {
     isEditMode.value = false;
     currentEditId.value = null;
@@ -941,7 +823,6 @@ const openAddModal = () => {
     isModalOpen.value = true;
 };
 
-// Fungsi buka modal Edit
 const openEditModal = (item) => {
     isEditMode.value = true;
     currentEditId.value = item.id;
@@ -950,8 +831,7 @@ const openEditModal = (item) => {
     form.nip = item.nip || "";
     form.nama = item.nama || "";
     form.jabatan = item.jabatan || "";
-    // Samakan penulisan data lama (mis. "Tim Kerja Anggaran Ii") dengan opsi
-    // dropdown ("... II") supaya pilihan yang benar langsung terpilih.
+    // Samakan penulisan data lama dengan opsi dropdown
     form.kelompok_substansi = samakanDenganOpsi(
         item.kelompok_substansi,
         props.daftarKelompok,
@@ -960,7 +840,7 @@ const openEditModal = (item) => {
         item.tim_kerja,
         props.timPerKelompok?.[form.kelompok_substansi],
     );
-    // Data lama di kelompok tanpa tim: kosongkan supaya konsisten dengan kunci
+    // Kelompok tanpa tim: kosongkan agar konsisten dengan kunci
     if (kelompokTanpaTim.value) form.tim_kerja = "";
     form.role_id = item.role_id || 1;
     roleAwalEdit.value = Number(item.role_id) || null;
@@ -970,7 +850,6 @@ const openEditModal = (item) => {
     form.status_aktif = item.status_aktif || "Aktif";
     form.status_kepegawaian = item.status_kepegawaian || "";
 
-    // Terapkan aturan role (mis. Kepala Biro: kosongkan kelompok "-" dari data lama)
     terapkanAturanRole();
 
     // Isi dropdown jabatan dari data lama (setelah role, kelompok & tim terisi)
@@ -980,19 +859,16 @@ const openEditModal = (item) => {
     isModalOpen.value = true;
 };
 
-// Fungsi tutup modal form (bersihkan error agar tidak muncul lagi saat dibuka ulang)
 const closeModal = () => {
     isModalOpen.value = false;
     form.clearErrors();
     resetModeDropdown();
 };
 
-// Fungsi simpan (Store / Update)
 const submitForm = () => {
     form.jabatan = jabatanGabungan.value;
 
-    // Dropdown kustom tidak punya validasi "required" bawaan browser, jadi
-    // Kelompok Substansi (wajib kecuali Kepala Biro) dicek di sini.
+    // Dropdown kustom tidak punya "required" bawaan, jadi dicek di sini.
     form.clearErrors();
     const galat = {};
     if (
@@ -1016,7 +892,7 @@ const submitForm = () => {
             form.reset();
             resetModeDropdown();
         },
-        // Modal tetap terbuka & pesan error tampil di bawah tiap input
+        // Modal tetap terbuka, error tampil di bawah tiap input
         onError: (errors) => {
             console.warn("Validasi gagal:", errors);
         },
@@ -1029,12 +905,7 @@ const submitForm = () => {
     }
 };
 
-// ---> STATE UNTUK TOAST NOTIFIKASI SUKSES RESET PASSWORD <---
-const showResetToast = ref(false);
-const resetToastNama = ref("");
-let resetToastTimer = null;
-
-// ---> STATE UNTUK TOAST NOTIFIKASI ERROR (reset password / hapus gagal) <---
+// ===================== TOAST ERROR & SUKSES =====================
 const showErrorToast = ref(false);
 const errorToastMessage = ref("");
 let errorToastTimer = null;
@@ -1049,7 +920,6 @@ const tampilkanErrorToast = (errors) => {
     }, 5000);
 };
 
-// ---> STATE UNTUK TOAST NOTIFIKASI SUKSES UMUM (hasil hapus massal) <---
 const showSuksesToast = ref(false);
 const suksesToastMessage = ref("");
 let suksesToastTimer = null;
@@ -1063,13 +933,99 @@ const tampilkanSuksesToast = (pesan) => {
     }, 5000);
 };
 
-// ========================================== //
-// ---> FITUR: RESET PASSWORD PEGAWAI <---
-// ========================================== //
+// ===================== PASSWORD SEMENTARA (tampil sekali) =====================
+// Controller mengirim flash `password_sementara` setelah tambah / reset / impor.
+const page = usePage();
+const modalPassword = ref(null); // { jenis, daftar: [{ nip, nama, password }] }
+const passwordTersalin = ref("");
+const sudahUnduh = ref(false); // true setelah tombol Unduh Excel berhasil
+
+// Impor (banyak baris) wajib unduh CSV dulu; tambah/reset satu pegawai bebas
+const bolehTutupPassword = computed(
+    () => (modalPassword.value?.daftar?.length ?? 0) <= 1 || sudahUnduh.value,
+);
+
+watch(
+    () => page.props.flash?.password_sementara,
+    (nilai) => {
+        if (nilai?.daftar?.length) {
+            modalPassword.value = nilai;
+            passwordTersalin.value = "";
+            sudahUnduh.value = false;
+        }
+    },
+);
+
+const judulModalPassword = computed(() => {
+    const j = modalPassword.value?.jenis;
+    if (j === "reset") return "Kata Sandi Sementara Baru";
+    if (j === "impor") return "Kata Sandi Sementara Hasil Impor";
+    return "Kata Sandi Sementara";
+});
+
+const salinPassword = async (teks) => {
+    try {
+        await navigator.clipboard.writeText(teks);
+        passwordTersalin.value = teks;
+    } catch (e) {
+        console.warn("Gagal menyalin:", e);
+    }
+};
+
+const sedangMengunduh = ref(false);
+
+const unduhExcelPassword = async () => {
+    const daftar = modalPassword.value?.daftar ?? [];
+    if (!daftar.length || sedangMengunduh.value) return;
+
+    sedangMengunduh.value = true;
+    try {
+        const xsrf = decodeURIComponent(
+            (document.cookie.match(/XSRF-TOKEN=([^;]+)/) || [])[1] || "",
+        );
+
+        const respons = await fetch(route("admin.pegawai.password-unduh"), {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-XSRF-TOKEN": xsrf,
+            },
+            body: JSON.stringify({ daftar }),
+        });
+
+        if (!respons.ok) throw new Error(`Status ${respons.status}`);
+
+        const blob = await respons.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `password-sementara-${new Date().toISOString().slice(0, 10)}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+        sudahUnduh.value = true; // buka kunci tombol "Sudah saya catat, tutup"
+    } catch (e) {
+        console.warn("Gagal mengunduh Excel:", e);
+        tampilkanErrorToast({
+            unduh: "Gagal membuat file Excel. Salin kata sandi secara manual.",
+        });
+    } finally {
+        sedangMengunduh.value = false;
+    }
+};
+
+const tutupModalPassword = () => {
+    if (!bolehTutupPassword.value) return;
+    modalPassword.value = null;
+    passwordTersalin.value = "";
+    sudahUnduh.value = false;
+};
+
+// ===================== RESET PASSWORD PEGAWAI =====================
 const showModalReset = ref(false);
 const pegawaiYangAkanDireset = ref(null);
-// Cegah klik ganda saat permintaan sedang berjalan
-const sedangMereset = ref(false);
+const sedangMereset = ref(false); // cegah klik ganda
 
 const konfirmasiReset = (item) => {
     pegawaiYangAkanDireset.value = item;
@@ -1099,15 +1055,9 @@ const eksekusiReset = () => {
                 sedangMereset.value = false;
             },
             onSuccess: () => {
+                // Password sementara tampil lewat modal (watch flash di atas)
                 showModalReset.value = false;
                 pegawaiYangAkanDireset.value = null;
-
-                resetToastNama.value = item.nama;
-                showResetToast.value = true;
-                clearTimeout(resetToastTimer);
-                resetToastTimer = setTimeout(() => {
-                    showResetToast.value = false;
-                }, 3500);
             },
             onError: (errors) => {
                 showModalReset.value = false;
@@ -1118,41 +1068,26 @@ const eksekusiReset = () => {
     );
 };
 
-// ========================================== //
-// ---> FITUR: HAPUS DATA PEGAWAI (SOFT DELETE) <---
-// ========================================== //
-// Fitur hapus HANYA untuk koreksi kesalahan administratif (data salah ketik /
-// duplikat / batal penempatan).
-//
-// PERTAHANAN LAPIS 1 (antarmuka, POP-UP DINAMIS): tombol Hapus SELALU
-//   terlihat & bisa diklik di semua perangkat (termasuk HP/tablet yang tidak
-//   punya hover). Hasil kliknya dibedakan memakai item.bisa_dihapus yang
-//   dikirim dari AdminController@kelolaPegawai:
-//     - Skenario A (bisa_dihapus = true)  : modal konfirmasi "Ya, Hapus".
-//     - Skenario B (bisa_dihapus = false atau tidak ada) : modal info
-//       "TIDAK BISA DIHAPUS" yang mengarahkan Admin memakai EDIT -> Status
-//       Kepegawaian (Pensiun / Resign). Tidak ada tombol "Ya, Hapus".
-//       Jika field bisa_dihapus tidak dikirim, dianggap TIDAK boleh dihapus
-//       (default paling aman).
-// PERTAHANAN LAPIS 2 (backend): AdminController@destroyPegawai tetap
-//   memvalidasi ulang; pesan penolakannya tampil lewat toast error di bawah.
+// ===================== HAPUS PEGAWAI (SOFT DELETE) =====================
+// Hanya untuk koreksi data (salah ketik / duplikat / batal penempatan).
+// Lapis 1 (antarmuka): tombol Hapus selalu bisa diklik; hasilnya dibedakan
+//   oleh item.bisa_dihapus. true = modal konfirmasi; false/tidak ada = modal
+//   info "Tidak Bisa Dihapus" (default paling aman).
+// Lapis 2 (backend): AdminController@destroyPegawai memvalidasi ulang.
 const showModalHapus = ref(false);
 const pegawaiYangAkanDihapus = ref(null);
 const sedangMenghapus = ref(false);
 
-// Skenario B: pop-up info untuk pegawai yang TIDAK memenuhi syarat hapus
 const showModalTidakBisaHapus = ref(false);
 const pegawaiTidakBisaDihapus = ref(null);
 
 const konfirmasiHapus = (item) => {
     if (item?.bisa_dihapus) {
-        // Skenario A: boleh dihapus -> tampilkan konfirmasi
         pegawaiYangAkanDihapus.value = item;
         showModalHapus.value = true;
         return;
     }
 
-    // Skenario B: tidak boleh dihapus -> tampilkan penjelasan saja
     pegawaiTidakBisaDihapus.value = item;
     showModalTidakBisaHapus.value = true;
 };
@@ -1194,14 +1129,10 @@ const eksekusiHapus = () => {
     );
 };
 
-// ========================================== //
-// ---> FITUR: HAPUS MASSAL PEGAWAI (PILIH BANYAK) <---
-// ========================================== //
-// Hanya pegawai dengan bisa_dihapus = true yang bisa dipilih (aturan SAMA
-// dengan hapus satuan: tanpa riwayat cuti DAN akun masih baru). Checkbox
-// pegawai lain dinonaktifkan dengan tooltip penjelasan.
-// PERTAHANAN LAPIS 2: AdminController@destroyPegawaiMassal memvalidasi ulang
-// tiap ID; yang tidak memenuhi syarat dilewati (tidak menggagalkan semuanya).
+// ===================== HAPUS MASSAL =====================
+// Hanya pegawai bisa_dihapus = true yang bisa dipilih (aturan sama dengan
+// hapus satuan). Backend memvalidasi ulang tiap ID; yang tidak memenuhi
+// syarat dilewati tanpa menggagalkan yang lain.
 const BATAS_HAPUS_MASSAL = 100; // samakan dengan 'max' di backend
 const selectedIds = ref([]);
 const showModalHapusMassal = ref(false);
@@ -1209,7 +1140,6 @@ const sedangMenghapusMassal = ref(false);
 
 const bisaDipilih = (item) => item?.bisa_dihapus === true;
 
-// Pilih-semua untuk halaman yang sedang tampil
 const barisHalamanBisaDipilih = computed(() =>
     paginatedPegawai.value.filter(bisaDipilih),
 );
@@ -1259,8 +1189,7 @@ const pegawaiTerpilih = computed(() =>
     props.pegawai.filter((p) => selectedIds.value.includes(p.id)),
 );
 
-// Ganti filter/pencarian => pilihan direset supaya tidak ada pegawai yang
-// terhapus tanpa terlihat oleh admin.
+// Ganti filter/pencarian => pilihan direset agar tidak ada yang terhapus tanpa terlihat
 watch(
     [
         searchNama,
@@ -1271,7 +1200,7 @@ watch(
     kosongkanPilihan,
 );
 
-// Setelah data dari server berubah, buang pilihan yang sudah tidak valid
+// Setelah data server berubah, buang pilihan yang tidak valid lagi
 watch(
     () => props.pegawai,
     (daftar) => {
@@ -1316,11 +1245,8 @@ const eksekusiHapusMassal = () => {
         },
     });
 };
-// ================= END HAPUS MASSAL =================
 
-// ========================================== //
-// ---> FITUR: IMPOR DATA PEGAWAI <---
-// ========================================== //
+// ===================== IMPOR DATA PEGAWAI =====================
 const isImportModalOpen = ref(false);
 
 const importForm = useForm({
@@ -1349,10 +1275,8 @@ const handleImportFileChange = (event) => {
     importForm.clearErrors();
 };
 
-// ---> POP-UP HASIL IMPOR <---
-// Pesan ringkasan dikirim controller lewat flash (success / error). Keduanya
-// dianggap "onSuccess" oleh Inertia karena controller memakai back()->with(...),
-// jadi flash dibaca di onSuccess lalu ditampilkan sebagai pop-up.
+// Pop-up hasil impor: flash success/error dibaca di onSuccess
+// (controller memakai back()->with(...)).
 const showModalHasilImpor = ref(false);
 const hasilImpor = ref({ jenis: "sukses", pesan: "" });
 
@@ -1365,8 +1289,7 @@ const tutupHasilImpor = () => {
     showModalHasilImpor.value = false;
 };
 
-// Angka ringkasan diambil dari pesan controller. Kalau format pesan berubah,
-// hasilnya null dan pop-up hanya menampilkan teks pesannya.
+// Angka ringkasan diambil dari pesan controller; jika format berubah -> null
 const angkaRingkasanImpor = computed(() => {
     const pesan = hasilImpor.value.pesan || "";
     const ambil = (re) => {
@@ -1402,11 +1325,11 @@ const submitImportForm = () => {
     });
 };
 
-// ========================================== //
-// ---> TOMBOL ESC: tutup modal paling atas <---
-// ========================================== //
+// ===================== TOMBOL ESC: tutup modal paling atas =====================
 const onKeydownGlobal = (event) => {
     if (event.key !== "Escape") return;
+    // Modal password sementara tidak boleh tertutup tanpa disengaja
+    if (modalPassword.value) return;
 
     if (showModalHasilImpor.value) tutupHasilImpor();
     else if (showModalHapusMassal.value) batalHapusMassal();
@@ -1419,9 +1342,7 @@ const onKeydownGlobal = (event) => {
         if (dropdownFormTerbuka.value) dropdownFormTerbuka.value = null;
         else if (dropdownJabatanBuka.value) dropdownJabatanBuka.value = false;
         else closeModal();
-    }
-    // Dropdown filter (Kelompok / Status) di baris filter halaman
-    else if (dropdownFilterTerbuka.value) dropdownFilterTerbuka.value = null;
+    } else if (dropdownFilterTerbuka.value) dropdownFilterTerbuka.value = null;
 };
 
 onMounted(() => {
@@ -1435,7 +1356,6 @@ onBeforeUnmount(() => {
     document.removeEventListener("click", tutupDropdownFilterSaatKlikLuar);
     document.removeEventListener("click", tutupDropdownFormSaatKlikLuar);
     document.removeEventListener("keydown", onKeydownGlobal);
-    clearTimeout(resetToastTimer);
     clearTimeout(errorToastTimer);
     clearTimeout(suksesToastTimer);
 });
@@ -1476,12 +1396,7 @@ onBeforeUnmount(() => {
                 v-else
                 class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 sm:p-6 relative z-10"
             >
-                <!-- ================= HEADER HALAMAN =================
-                        Disamakan dengan halaman Rekap Kuota Detail: judul &
-                        deskripsi di kiri, tombol aksi di pojok KANAN ATAS dalam
-                        satu baris (mulai lebar lg). Di layar lebih kecil, tombol
-                        turun ke bawah judul. Tombol yang terlalu banyak akan
-                        membungkus rapi (flex-wrap) tanpa terpotong. -->
+                <!-- HEADER: judul di kiri, tombol aksi di kanan atas (turun di bawah lg) -->
                 <div
                     class="flex flex-col lg:flex-row lg:items-start lg:justify-between mb-6 border-b pb-4 gap-4"
                 >
@@ -1498,7 +1413,6 @@ onBeforeUnmount(() => {
                         </p>
                     </div>
 
-                    <!-- Kontainer tombol aksi (kanan atas) -->
                     <div
                         class="flex flex-wrap items-center lg:justify-end gap-3 shrink-0"
                     >
@@ -1518,7 +1432,6 @@ onBeforeUnmount(() => {
                             </span>
                         </div>
 
-                        <!-- Tombol Impor Data: biru -->
                         <button
                             type="button"
                             @click="openImportModal"
@@ -1541,7 +1454,6 @@ onBeforeUnmount(() => {
                             Impor Data
                         </button>
 
-                        <!-- Tombol Tambah Pegawai: ungu/violet -->
                         <button
                             type="button"
                             @click="openAddModal"
@@ -1552,18 +1464,11 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
-                <!-- ================= BARIS FILTER & PENCARIAN =================
-                        Dua dropdown kustom (Kelompok Substansi & Status): daftar
-                        terbuka ke bawah, selebar tombol, tinggi dibatasi (bisa
-                        di-scroll), teks panjang turun ke baris berikutnya, dan
-                        Esc / klik di luar menutupnya. Keduanya dirender lewat
-                        satu v-for dari `dropdownFilters`. -->
+                <!-- BARIS FILTER & PENCARIAN -->
                 <div
                     @keydown.esc="dropdownFilterTerbuka = null"
                     class="mb-5 flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2.5"
                 >
-                    <!-- Search Input dengan Icon
-                            Mobile: full width | Desktop: flex-1 dalam satu baris -->
                     <div
                         class="relative min-w-0 w-full lg:flex-1 lg:min-w-[12rem] lg:max-w-sm"
                     >
@@ -1618,8 +1523,7 @@ onBeforeUnmount(() => {
                         </button>
                     </div>
 
-                    <!-- DROPDOWN FILTER KUSTOM: Kelompok + Status
-                            Mobile: 2 kolom sampingan (hemat) | Desktop: ikut baris flex -->
+                    <!-- Dropdown filter kustom (mobile: 2 kolom, desktop: satu baris) -->
                     <div
                         class="grid grid-cols-2 gap-2 w-full lg:w-auto lg:flex lg:gap-2.5 lg:shrink-0"
                     >
@@ -1713,7 +1617,7 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
-                <!-- Penanda filter kelompok yang sedang aktif -->
+                <!-- Penanda filter kelompok aktif -->
                 <div
                     v-if="selectedKelompokSubstansi"
                     class="flex flex-wrap items-center gap-2 mb-4 text-xs"
@@ -1749,9 +1653,8 @@ onBeforeUnmount(() => {
                         >{{ filteredPegawai.length }} pegawai ditemukan</span
                     >
                 </div>
-                <!-- ================= END BARIS FILTER & PENCARIAN ================= -->
 
-                <!-- ================= BAR AKSI HAPUS MASSAL ================= -->
+                <!-- BAR AKSI HAPUS MASSAL -->
                 <div
                     v-if="selectedIds.length"
                     class="mb-4 flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
@@ -1795,25 +1698,16 @@ onBeforeUnmount(() => {
                         </button>
                     </div>
                 </div>
-                <!-- ================= END BAR AKSI HAPUS MASSAL ================= -->
 
-                <!-- ================= TABEL (DESKTOP, lg ke atas) =================
-                        6 kolom: Pegawai (Nama + NIP) | Kelompok & Tim Kerja |
-                        Jabatan | Hak Akses & Status | Aksi.
-                        PERBAIKAN: lebar minimum kolom dikecilkan & padding sel
-                        dirapatkan; kolom Aksi dibuat "menyusut sesuai isi"
-                        (w-px + whitespace-nowrap) sehingga tiga tombol (Ubah,
-                        Atur ulang sandi, Hapus) SELALU tampil utuh tanpa
-                        terpotong. Kolom teks lain yang menyerap sisa ruang dan
-                        membungkus teks panjang (break-words + tooltip title).
-                        Di bawah lg (tablet / HP) ditampilkan sebagai kartu. -->
+                <!-- TABEL (desktop, lg ke atas). Kolom Aksi menyusut sesuai isi
+                     (w-px + whitespace-nowrap) agar tiga tombol tidak terpotong.
+                     Di bawah lg ditampilkan sebagai kartu. -->
                 <div class="hidden overflow-x-auto lg:block">
                     <table
                         class="w-full table-auto divide-y divide-gray-200 text-sm"
                     >
                         <thead class="bg-gray-50">
                             <tr>
-                                <!-- Checkbox pilih semua (halaman ini, hanya yang bisa dihapus) -->
                                 <th scope="col" class="w-px px-2 py-3">
                                     <input
                                         type="checkbox"
@@ -1889,7 +1783,6 @@ onBeforeUnmount(() => {
                                         ),
                                     }"
                                 >
-                                    <!-- Checkbox pilih (nonaktif bila tidak boleh dihapus) -->
                                     <td
                                         class="px-2 py-3 align-top"
                                         :title="
@@ -1908,7 +1801,6 @@ onBeforeUnmount(() => {
                                         />
                                     </td>
 
-                                    <!-- Pegawai: Nama + NIP -->
                                     <td class="px-2 py-3 align-top">
                                         <div
                                             class="break-words font-semibold text-gray-900 leading-snug"
@@ -1923,7 +1815,6 @@ onBeforeUnmount(() => {
                                         </div>
                                     </td>
 
-                                    <!-- Kelompok Substansi + Tim Kerja -->
                                     <td class="px-2 py-3 align-top">
                                         <div
                                             class="break-words leading-snug"
@@ -1955,7 +1846,6 @@ onBeforeUnmount(() => {
                                         </div>
                                     </td>
 
-                                    <!-- Jabatan -->
                                     <td class="px-2 py-3 align-top">
                                         <div
                                             class="break-words leading-snug text-gray-700"
@@ -1971,7 +1861,6 @@ onBeforeUnmount(() => {
                                         </span>
                                     </td>
 
-                                    <!-- Hak Akses + Status -->
                                     <td class="px-2 py-3 align-top">
                                         <div
                                             class="whitespace-nowrap text-gray-700"
@@ -1991,14 +1880,13 @@ onBeforeUnmount(() => {
                                         </span>
                                     </td>
 
-                                    <!-- Aksi: tidak boleh terpotong / turun baris -->
                                     <td
                                         class="w-px whitespace-nowrap px-2 py-3 align-top"
                                     >
                                         <div
                                             class="flex flex-nowrap items-center justify-center gap-1.5"
                                         >
-                                            <!-- Edit -->
+                                            <!-- Ubah -->
                                             <button
                                                 type="button"
                                                 @click="openEditModal(item)"
@@ -2048,8 +1936,7 @@ onBeforeUnmount(() => {
                                                 </svg>
                                             </button>
 
-                                            <!-- Hapus: selalu bisa diklik, pop-up berbeda
-                                                    tergantung item.bisa_dihapus (lihat konfirmasiHapus) -->
+                                            <!-- Hapus (pop-up bergantung pada item.bisa_dihapus) -->
                                             <button
                                                 type="button"
                                                 @click="konfirmasiHapus(item)"
@@ -2081,9 +1968,8 @@ onBeforeUnmount(() => {
                     </table>
                 </div>
 
-                <!-- ================= KARTU (TABLET / MOBILE, di bawah lg) ================= -->
+                <!-- KARTU (tablet / mobile, di bawah lg) -->
                 <div class="space-y-3 lg:hidden">
-                    <!-- Pilih semua (halaman ini) untuk tampilan HP -->
                     <label
                         v-if="barisHalamanBisaDipilih.length > 0"
                         class="flex min-h-[44px] items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 text-sm text-gray-700 cursor-pointer"
@@ -2308,9 +2194,7 @@ onBeforeUnmount(() => {
                 </div>
             </div>
 
-            <!-- ========================================== -->
-            <!-- MODAL FORM EDIT / TAMBAH PEGAWAI           -->
-            <!-- ========================================== -->
+            <!-- ========== MODAL FORM EDIT / TAMBAH PEGAWAI ========== -->
             <Teleport to="body">
                 <div
                     v-if="isModalOpen"
@@ -2351,7 +2235,7 @@ onBeforeUnmount(() => {
                             </button>
                         </div>
 
-                        <!-- BANNER RINGKASAN ERROR VALIDASI -->
+                        <!-- Banner ringkasan error validasi -->
                         <div
                             v-if="jumlahError > 0"
                             class="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3"
@@ -2617,7 +2501,7 @@ onBeforeUnmount(() => {
                                 <div
                                     class="grid grid-cols-1 md:grid-cols-2 gap-4"
                                 >
-                                    <!-- KELOMPOK SUBSTANSI: dropdown (atau input teks jika menambah baru) -->
+                                    <!-- KELOMPOK SUBSTANSI -->
                                     <div>
                                         <label
                                             for="kelompok-substansi-pegawai"
@@ -2631,7 +2515,7 @@ onBeforeUnmount(() => {
                                             >
                                         </label>
 
-                                        <!-- Kepala Biro: tidak punya kelompok -->
+                                        <!-- Kepala Biro: tanpa kelompok -->
                                         <input
                                             v-if="roleAktif === 6"
                                             id="kelompok-substansi-pegawai"
@@ -2806,7 +2690,7 @@ onBeforeUnmount(() => {
                                         </p>
                                     </div>
 
-                                    <!-- TIM KERJA: dropdown bergantung pada kelompok yang dipilih -->
+                                    <!-- TIM KERJA (bergantung pada kelompok) -->
                                     <div>
                                         <label
                                             for="tim-kerja-pegawai"
@@ -2815,7 +2699,6 @@ onBeforeUnmount(() => {
                                             Tim Kerja
                                         </label>
 
-                                        <!-- Terkunci: kelompok ini tidak punya tim kerja / posisi ini tanpa tim -->
                                         <input
                                             v-if="timTerkunci"
                                             id="tim-kerja-pegawai"
@@ -2988,7 +2871,7 @@ onBeforeUnmount(() => {
                                         <span class="text-red-500">*</span>
                                     </label>
 
-                                    <!-- Kasubag TU / Kepala Biro: terisi otomatis -->
+                                    <!-- Kasubag TU / Kepala Biro: otomatis -->
                                     <input
                                         v-if="jabatanJenis === 'tetap'"
                                         id="jabatan-pegawai"
@@ -3023,7 +2906,7 @@ onBeforeUnmount(() => {
                                             }}
                                         </p>
 
-                                        <!-- Ketua: jabatan lengkap terisi otomatis sesuai Excel -->
+                                        <!-- Ketua: jabatan lengkap otomatis sesuai Excel -->
                                         <div v-if="pakaiBawaan">
                                             <p
                                                 class="mt-1 rounded-md border border-gray-300 bg-gray-100 px-3 py-2 text-sm text-gray-800 break-words"
@@ -3039,7 +2922,7 @@ onBeforeUnmount(() => {
                                             </button>
                                         </div>
 
-                                        <!-- Staf, atau Ketua yang jabatan fungsionalnya diubah / tidak punya bawaan -->
+                                        <!-- Staf, atau Ketua yang jabatannya diubah / tanpa bawaan -->
                                         <template v-else>
                                             <p
                                                 v-if="
@@ -3050,7 +2933,7 @@ onBeforeUnmount(() => {
                                                 {{ awalanJabatan }}
                                             </p>
 
-                                            <!-- DROPDOWN JABATAN CUSTOM: kotak melayang, selalu ke bawah, tinggi tetap + scroll -->
+                                            <!-- Dropdown jabatan kustom -->
                                             <div
                                                 ref="dropdownJabatanRef"
                                                 class="relative"
@@ -3058,7 +2941,6 @@ onBeforeUnmount(() => {
                                                     dropdownJabatanBuka = false
                                                 "
                                             >
-                                                <!-- Tombol pemicu (tampil seperti input) -->
                                                 <button
                                                     id="jabatan-pegawai"
                                                     type="button"
@@ -3109,14 +2991,12 @@ onBeforeUnmount(() => {
                                                     </svg>
                                                 </button>
 
-                                                <!-- Kotak daftar melayang -->
                                                 <div
                                                     v-if="dropdownJabatanBuka"
                                                     role="listbox"
                                                     data-daftar-form
                                                     :class="KELAS_DAFTAR_FORM"
                                                 >
-                                                    <!-- Kosongkan pilihan -->
                                                     <button
                                                         type="button"
                                                         role="option"
@@ -3186,7 +3066,6 @@ onBeforeUnmount(() => {
                                                         </button>
                                                     </template>
 
-                                                    <!-- Opsi ketik sendiri -->
                                                     <button
                                                         type="button"
                                                         role="option"
@@ -3641,9 +3520,7 @@ onBeforeUnmount(() => {
                 </div>
             </Teleport>
 
-            <!-- ========================================== -->
-            <!-- MODAL IMPOR DATA PEGAWAI                   -->
-            <!-- ========================================== -->
+            <!-- ========== MODAL IMPOR DATA PEGAWAI ========== -->
             <Teleport to="body">
                 <div
                     v-if="isImportModalOpen"
@@ -3749,9 +3626,7 @@ onBeforeUnmount(() => {
                 </div>
             </Teleport>
 
-            <!-- ========================================== -->
-            <!-- POP-UP HASIL IMPOR (berhasil / gagal)      -->
-            <!-- ========================================== -->
+            <!-- ========== POP-UP HASIL IMPOR (berhasil / gagal) ========== -->
             <Teleport to="body">
                 <Transition
                     enter-active-class="transition ease-out duration-200"
@@ -3828,7 +3703,6 @@ onBeforeUnmount(() => {
                                     }}
                                 </h3>
 
-                                <!-- Ringkasan jumlah (hanya untuk impor yang berhasil) -->
                                 <div
                                     v-if="
                                         hasilImpor.jenis === 'sukses' &&
@@ -3887,64 +3761,7 @@ onBeforeUnmount(() => {
                 </Transition>
             </Teleport>
 
-            <!-- TOAST NOTIFIKASI SUKSES RESET KATA SANDI -->
-            <Teleport to="body">
-                <Transition
-                    enter-active-class="transition ease-out duration-200"
-                    enter-from-class="opacity-0 translate-y-2"
-                    enter-to-class="opacity-100 translate-y-0"
-                    leave-active-class="transition ease-in duration-150"
-                    leave-from-class="opacity-100 translate-y-0"
-                    leave-to-class="opacity-0 translate-y-2"
-                >
-                    <div
-                        v-if="showResetToast"
-                        class="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 flex items-center gap-3 bg-white border border-green-200 shadow-2xl rounded-lg px-4 py-3 sm:max-w-sm"
-                        style="z-index: 999999"
-                        role="status"
-                    >
-                        <span
-                            class="flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-green-100"
-                        >
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                class="h-5 w-5 text-green-600"
-                                viewBox="0 0 20 20"
-                                fill="currentColor"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    fill-rule="evenodd"
-                                    d="M16.704 5.29a1 1 0 010 1.415l-7.5 7.5a1 1 0 01-1.415 0l-3.5-3.5a1 1 0 111.415-1.415L8.5 12.086l6.793-6.793a1 1 0 011.415 0z"
-                                    clip-rule="evenodd"
-                                />
-                            </svg>
-                        </span>
-                        <div class="min-w-0 text-sm">
-                            <p class="font-semibold text-gray-800">
-                                Kata sandi berhasil diatur ulang
-                            </p>
-                            <p class="text-gray-500 break-words">
-                                Akun
-                                <span class="font-medium">{{
-                                    resetToastNama
-                                }}</span>
-                                sekarang menggunakan kata sandi bawaan.
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            @click="showResetToast = false"
-                            aria-label="Tutup notifikasi"
-                            class="ml-auto min-h-[44px] min-w-[32px] text-gray-400 hover:text-gray-600 cursor-pointer"
-                        >
-                            &times;
-                        </button>
-                    </div>
-                </Transition>
-            </Teleport>
-
-            <!-- TOAST NOTIFIKASI SUKSES UMUM (hasil hapus massal) -->
+            <!-- TOAST SUKSES UMUM (hasil hapus massal) -->
             <Teleport to="body">
                 <Transition
                     enter-active-class="transition ease-out duration-200"
@@ -3992,7 +3809,7 @@ onBeforeUnmount(() => {
                 </Transition>
             </Teleport>
 
-            <!-- TOAST NOTIFIKASI ERROR (atur ulang kata sandi / hapus gagal) -->
+            <!-- TOAST ERROR (atur ulang kata sandi / hapus gagal) -->
             <Teleport to="body">
                 <Transition
                     enter-active-class="transition ease-out duration-200"
@@ -4045,10 +3862,7 @@ onBeforeUnmount(() => {
                 </Transition>
             </Teleport>
 
-            <!-- ========================================== -->
-            <!-- MODAL KONFIRMASI HAPUS MASSAL              -->
-            <!-- (hanya pegawai bisa_dihapus = true)        -->
-            <!-- ========================================== -->
+            <!-- ========== MODAL KONFIRMASI HAPUS MASSAL ========== -->
             <Teleport to="body">
                 <Transition
                     enter-active-class="transition ease-out duration-200"
@@ -4119,7 +3933,6 @@ onBeforeUnmount(() => {
                                     </li>
                                 </ul>
 
-                                <!-- Peringatan tegas: hapus hanya untuk koreksi data -->
                                 <div
                                     class="mb-6 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-left"
                                     role="alert"
@@ -4181,10 +3994,7 @@ onBeforeUnmount(() => {
                 </Transition>
             </Teleport>
 
-            <!-- ========================================== -->
-            <!-- SKENARIO A: MODAL KONFIRMASI HAPUS         -->
-            <!-- (hanya untuk pegawai bisa_dihapus = true)  -->
-            <!-- ========================================== -->
+            <!-- ========== SKENARIO A: MODAL KONFIRMASI HAPUS ========== -->
             <Teleport to="body">
                 <Transition
                     enter-active-class="transition ease-out duration-200"
@@ -4248,7 +4058,6 @@ onBeforeUnmount(() => {
                                     </p>
                                 </div>
 
-                                <!-- Peringatan tegas: hapus hanya untuk koreksi data -->
                                 <div
                                     class="mb-6 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-left"
                                     role="alert"
@@ -4311,10 +4120,7 @@ onBeforeUnmount(() => {
                 </Transition>
             </Teleport>
 
-            <!-- ========================================== -->
-            <!-- SKENARIO B: POP-UP INFO "TIDAK BISA DIHAPUS" -->
-            <!-- Tidak ada tombol "Ya, Hapus" di sini        -->
-            <!-- ========================================== -->
+            <!-- ========== SKENARIO B: INFO "TIDAK BISA DIHAPUS" ========== -->
             <Teleport to="body">
                 <Transition
                     enter-active-class="transition ease-out duration-200"
@@ -4407,9 +4213,7 @@ onBeforeUnmount(() => {
                 </Transition>
             </Teleport>
 
-            <!-- ========================================== -->
-            <!-- MODAL KONFIRMASI ATUR ULANG KATA SANDI     -->
-            <!-- ========================================== -->
+            <!-- ========== MODAL KONFIRMASI ATUR ULANG KATA SANDI ========== -->
             <Teleport to="body">
                 <Transition
                     enter-active-class="transition ease-out duration-200"
@@ -4476,14 +4280,10 @@ onBeforeUnmount(() => {
                                 <p
                                     class="mb-6 text-[13px] text-slate-400 leading-relaxed"
                                 >
-                                    Kata sandi akan diubah menjadi kata sandi
-                                    bawaan
-                                    <span
-                                        v-if="passwordDefault"
-                                        class="font-bold text-slate-600"
-                                        >{{ passwordDefault }}</span
-                                    >. Pegawai wajib menggantinya saat login
-                                    berikutnya.
+                                    Kata sandi akan diganti dengan kata sandi
+                                    sementara acak yang hanya ditampilkan satu
+                                    kali kepada Anda. Pegawai wajib
+                                    menggantinya saat login berikutnya.
                                 </p>
 
                                 <div class="grid grid-cols-2 gap-3">
@@ -4513,8 +4313,132 @@ onBeforeUnmount(() => {
                     </div>
                 </Transition>
             </Teleport>
+
+            <!-- ========== MODAL PASSWORD SEMENTARA (tampil sekali) ==========
+                 Tidak menutup lewat klik latar atau Esc agar password tidak
+                 hilang karena salah klik. -->
+            <Teleport to="body">
+                <div
+                    v-if="modalPassword"
+                    class="fixed inset-0 z-[9999999] flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center"
+                >
+                    <div
+                        class="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6"
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="judul-modal-password"
+                    >
+                        <h3
+                            id="judul-modal-password"
+                            class="mb-2 text-lg font-bold text-slate-800"
+                        >
+                            {{ judulModalPassword }}
+                        </h3>
+
+                        <div
+                            class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-800"
+                            role="alert"
+                        >
+                            <b>Catat sekarang.</b> Kata sandi ini hanya tampil
+                            satu kali dan tidak dapat dilihat lagi setelah
+                            jendela ditutup. Sampaikan langsung kepada
+                            masing-masing pegawai. Pegawai akan diminta
+                            menggantinya saat login pertama.
+                            <span v-if="modalPassword.daftar.length > 1">
+                                File Excel berisi kata sandi aktif:
+                                <b>hapus file tersebut</b> setelah dibagikan.
+                            </span>
+                        </div>
+
+                        <div
+                            class="mb-4 max-h-72 overflow-y-auto rounded-lg border border-slate-200"
+                        >
+                            <table class="w-full text-sm">
+                                <thead
+                                    class="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500"
+                                >
+                                    <tr>
+                                        <th class="px-3 py-2">Pegawai</th>
+                                        <th class="px-3 py-2">Kata sandi</th>
+                                        <th class="px-3 py-2"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <tr
+                                        v-for="d in modalPassword.daftar"
+                                        :key="d.nip"
+                                    >
+                                        <td class="px-3 py-2 align-top">
+                                            <div
+                                                class="break-words font-semibold text-slate-800"
+                                            >
+                                                {{ d.nama }}
+                                            </div>
+                                            <div
+                                                class="text-xs tabular-nums text-slate-500"
+                                            >
+                                                {{ d.nip }}
+                                            </div>
+                                        </td>
+                                        <td
+                                            class="px-3 py-2 align-top font-mono text-base font-bold tracking-wide text-slate-900"
+                                        >
+                                            {{ d.password }}
+                                        </td>
+                                        <td
+                                            class="px-3 py-2 text-right align-top"
+                                        >
+                                            <button
+                                                type="button"
+                                                @click="
+                                                    salinPassword(d.password)
+                                                "
+                                                class="min-h-[36px] rounded-md bg-slate-100 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                                            >
+                                                {{
+                                                    passwordTersalin ===
+                                                    d.password
+                                                        ? "Tersalin"
+                                                        : "Salin"
+                                                }}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div
+                            class="flex flex-col gap-2 sm:flex-row sm:justify-end"
+                        >
+                            <button
+                                v-if="modalPassword.daftar.length > 1"
+                                type="button"
+                                @click="unduhExcelPassword"
+                                :disabled="sedangMengunduh"
+                                class="min-h-[44px] rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {{ sedangMengunduh ? "Membuat file..." : "Unduh Excel" }}
+                            </button>
+                            <button
+                                type="button"
+                                @click="tutupModalPassword"
+                                :disabled="!bolehTutupPassword"
+                                class="min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-indigo-600"
+                            >
+                                Sudah saya catat, tutup
+                            </button>
+                        </div>
+                        <p
+                            v-if="!bolehTutupPassword"
+                            class="mt-2 text-right text-xs text-amber-700"
+                        >
+                            Unduh Excel terlebih dahulu untuk bisa menutup jendela
+                            ini.
+                        </p>
+                    </div>
+                </div>
+            </Teleport>
         </div>
     </MainLayout>
 </template>
-
-
