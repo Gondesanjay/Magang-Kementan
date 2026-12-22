@@ -10,6 +10,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PembatalanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RekapKuotaDetailController;
+use App\Http\Controllers\VerifikasiCutiController;
 use App\Http\Middleware\PreventBackHistory;
 use App\Http\Requests\GantiPasswordRequest;
 use Illuminate\Support\Facades\Hash;
@@ -19,6 +20,12 @@ use Inertia\Inertia;
 Route::get('/', function () {
     return redirect()->route('login');
 });
+
+// Verifikasi QR: publik (tanpa login), dibatasi 30 akses per menit
+Route::get('/verifikasi/{token}/{pejabat?}', [VerifikasiCutiController::class, 'show'])
+    ->where('pejabat', 'kasubag')
+    ->middleware('throttle:30,1')
+    ->name('cuti.verifikasi');
 
 // 1. Ganti password pertama kali (auth + PreventBackHistory)
 Route::middleware(['auth', PreventBackHistory::class])->group(function () {

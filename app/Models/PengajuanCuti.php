@@ -8,10 +8,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 class PengajuanCuti extends Model
 {
     protected $guarded = ['id'];
+
+    // Token tidak ikut terkirim ke halaman Vue
+    protected $hidden = ['token_verifikasi'];
+
+    // Buat token QR otomatis saat cuti berstatus disetujui
+    protected static function booted(): void
+    {
+        static::saving(function (self $pengajuan) {
+            if ($pengajuan->status === 'disetujui' && !$pengajuan->token_verifikasi) {
+                $pengajuan->token_verifikasi = Str::random(40);
+            }
+        });
+    }
 
     public const STATUS_BISA_DITANGGUHKAN = [
         'menunggu_l1',

@@ -1482,7 +1482,7 @@ const tahunTujuanDiizinkan = computed(
 // Generate dibuka mulai bulan ini (1 = Januari ... 12 = Desember). Batas yang
 // sama HARUS ada di backend (AdminController::generateSaldoManual) karena jam
 // browser bisa diubah; di sini hanya pengaman tampilan.
-const BULAN_BUKA_GENERATE = 11;
+const BULAN_BUKA_GENERATE = 12;
 const NAMA_BULAN_PANJANG = [
     "Januari",
     "Februari",

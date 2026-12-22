@@ -45,12 +45,12 @@
         }
 
         .kop-negara {
-            font-size: 11pt;
+            font-size: 12pt;
         }
 
         .kop-kementerian {
             font-size: 16pt;
-            font-weight: bold;
+            font-weight: normal;
         }
 
         .kop-alamat {
@@ -58,12 +58,12 @@
         }
 
         .kop-garis-tebal {
-            border-bottom: 3px solid #1f4e9c;
+            border-bottom: 2px solid #1f4e9c;
             margin-top: 6px;
         }
 
         .kop-garis-tipis {
-            border-bottom: 1px solid #1f4e9c;
+            border-bottom: 2px solid #1f4e9c;
             margin-top: 2px;
             margin-bottom: 24px;
         }
@@ -189,8 +189,8 @@
     // Nomor B-2054/HM.250/A.1/07/2026). Bila alamat atau kontak berubah,
     // ubah di sini saja.
     $kopLogo = public_path('images/logo-kementan.png');
-    $kopNegara = 'REPUBLIK INDONESIA';
-    $kopKementerian = 'KEMENTERIAN PERTANIAN';
+    $kopNegara = 'KEMENTERIAN PERTANIAN';
+    $kopKementerian = 'SEKRETARIAT JENDERAL';
     $kopBaris = [
     'JALAN HARSONO RM NOMOR 3 PASAR MINGGU, JAKARTA 12550',
     'KOTAK POS 83/1200/PASARMINGGU',
@@ -299,6 +299,11 @@
         <div style="display: inline-block; text-align: center;">
             Jakarta, {{ $tanggalSurat ?? '-' }}<br>
             Kepala Biro Perencanaan
+            @if(!empty($qrKabiro))
+            <div style="margin: 10px 0;">
+                <img src="data:image/svg+xml;base64,{{ $qrKabiro }}" style="width: 75px; height: 75px;">
+            </div>
+            @endif
             <div class="signature-name">{{ $pegawai->nama }}</div>
             NIP. {{ $pegawai->nip ?? '-' }}
         </div>
@@ -324,11 +329,9 @@
                 Kepala Biro Perencanaan
 
 
-                <div style="height: 70px; margin: 10px 0;">
-                    @if($ttdKabiro)
-                    <img src="{{ $ttdKabiro }}" style="height: 70px;">
-                    @else
-                    <span style="font-size: 10pt; color: #555; font-style: italic;">(Tanda Tangan)</span>
+                <div style="height: 75px; margin: 10px 0;">
+                    @if(!empty($qrKabiro))
+                    <img src="data:image/svg+xml;base64,{{ $qrKabiro }}" style="width: 75px; height: 75px;">
                     @endif
                 </div>
 
@@ -354,11 +357,9 @@
                 Kepala Subbagian Tata Usaha
 
 
-                <div style="height: 70px; margin: 10px 0;">
-                    @if($ttdKasubag)
-                    <img src="{{ $ttdKasubag }}" style="height: 70px;">
-                    @else
-                    <span style="font-size: 10pt; color: #555; font-style: italic;">(Tanda Tangan)</span>
+                <div style="height: 75px; margin: 10px 0;">
+                    @if(!empty($qrKasubag))
+                    <img src="data:image/svg+xml;base64,{{ $qrKasubag }}" style="width: 75px; height: 75px;">
                     @endif
                 </div>
 
@@ -382,11 +383,9 @@
                 Kepala Biro Perencanaan
 
 
-                <div style="height: 70px; margin: 10px 0;">
-                    @if($ttdKabiro)
-                    <img src="{{ $ttdKabiro }}" style="height: 70px;">
-                    @else
-                    <span style="font-size: 10pt; color: #555; font-style: italic;">(Tanda Tangan)</span>
+                <div style="height: 75px; margin: 10px 0;">
+                    @if(!empty($qrKabiro))
+                    <img src="data:image/svg+xml;base64,{{ $qrKabiro }}" style="width: 75px; height: 75px;">
                     @endif
                 </div>
 

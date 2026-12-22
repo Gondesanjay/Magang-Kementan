@@ -971,6 +971,20 @@ return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti be
             ? Carbon::parse($logAkhir->tanggal_keputusan)->locale('id')->translatedFormat('d F Y')
             : null;
 
+        $token = $pengajuan->token_verifikasi;
+        $buatQr = fn (array $param) => base64_encode((string) \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')
+            ->size(200)
+            ->margin(1)
+            ->generate(rtrim(config('app.url'), '/') . route('cuti.verifikasi', $param, false)));
+
+        $adaL3 = $pengajuan->approvalLogs
+            ->where('level_approval', 3)
+            ->where('keputusan', 'setuju')
+            ->isNotEmpty();
+
+        $qrKabiro = $token ? $buatQr(['token' => $token]) : null;
+        $qrKasubag = $token && $adaL3 ? $buatQr(['token' => $token, 'pejabat' => 'kasubag']) : null;
+
         $pdf = Pdf::loadView('pdf.surat-cuti', [
             'pengajuan' => $pengajuan,
             'pegawai' => $pengajuan->pegawai,
@@ -981,6 +995,8 @@ return redirect()->route('karyawan.riwayat')->with('success', 'Pengajuan cuti be
             'pemohonKabiro' => (int) $pengajuan->pegawai->role_id === 6,
             'pemohonKasubag' => (int) $pengajuan->pegawai->role_id === 4,
             'tanggalSurat' => $tanggalSurat,
+            'qrKabiro' => $qrKabiro,
+            'qrKasubag' => $qrKasubag,
         ])->setPaper('A4', 'portrait');
 
         $namaFile = 'Surat_Izin_Cuti_' . $pengajuan->pegawai->nama . '_' . $pengajuan->tanggal_mulai . '.pdf';

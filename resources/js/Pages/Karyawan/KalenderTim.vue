@@ -117,6 +117,17 @@ const showFilterDropdown = computed(
 );
 
 
+// Label cakupan: tampil untuk role yang hanya melihat satu kelompok
+// substansi (staf, L1, L2, Admin HR). Role 4 & 6 melihat semua kelompok
+// lewat dropdown, jadi tidak perlu label ini.
+const tampilkanBadgeKelompok = computed(
+    () =>
+        !!props.kelompok_substansi &&
+        props.userRoleId !== 4 &&
+        props.userRoleId !== 6,
+);
+
+
 // Field di object pegawai yang dipakai untuk mencocokkan filter lokal
 const filterFieldName = computed(() =>
     filterMode.value === "l2" ? "tim_kerja" : "kelompok_substansi",
@@ -633,9 +644,32 @@ onBeforeUnmount(() => {
                         Jadwal Cuti Tim
                     </h1>
                     <p class="text-slate-500 mt-1 text-sm">
-                        Pantau kalender kehadiran dan jadwal cuti anggota tim
-                        Anda.
+                        {{
+                            tampilkanBadgeKelompok
+                                ? "Pantau jadwal cuti anggota kelompok substansi Anda."
+                                : "Pantau kalender kehadiran dan jadwal cuti anggota tim Anda."
+                        }}
                     </p>
+                    <span
+                        v-if="tampilkanBadgeKelompok"
+                        class="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-green-100 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700"
+                        :title="kelompok_substansi"
+                    >
+                        <svg
+                            class="h-3.5 w-3.5 shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                        >
+                            <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="2"
+                                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
+                            ></path>
+                        </svg>
+                        <span class="truncate">{{ kelompok_substansi }}</span>
+                    </span>
                     <!-- [DIHAPUS] Badge info khusus L1 ("Menampilkan tim Anda: ...").
                          Digantikan oleh dropdown filter "Semua Tim Kerja" yang
                          sekarang juga tampil untuk L1. -->
