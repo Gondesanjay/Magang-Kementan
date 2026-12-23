@@ -630,7 +630,7 @@ onBeforeUnmount(() => {
 
 
 <template>
-    <Head title="Jadwal Cuti Tim" />
+    <Head title="Jadwal Cuti" />
     <MainLayout>
         <div class="max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-12">
             <!-- HEADER SECTION -->
@@ -641,7 +641,7 @@ onBeforeUnmount(() => {
                     <h1
                         class="text-2xl md:text-3xl font-bold text-slate-800 tracking-tight"
                     >
-                        Jadwal Cuti Tim
+                        {{ tampilkanBadgeKelompok ? "Jadwal Cuti Kelompok" : "Jadwal Cuti Pegawai" }}
                     </h1>
                     <p class="text-slate-500 mt-1 text-sm">
                         {{

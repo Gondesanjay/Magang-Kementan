@@ -106,7 +106,7 @@ const bottomNavItems = computed(() => {
 
     const kalenderTim = {
         key: "kalender",
-        label: "Kalender Tim",
+        label: "Jadwal Cuti",
         href: route("karyawan.kalender"),
         active: isActive("karyawan.kalender"),
         icon: ICONS.kalender,
@@ -819,7 +819,7 @@ const labelFooterNotif = computed(() =>
                     </Link>
                     <Link
                         :href="route('karyawan.kalender')"
-                        :title="!showLabel ? 'Status Tim' : ''"
+                        :title="!showLabel ? 'Jadwal Cuti' : ''"
                         :class="[
                             'flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-sm transition-all duration-300 mt-1',
                             isActive('karyawan.kalender')
@@ -842,7 +842,7 @@ const labelFooterNotif = computed(() =>
                             ></path>
                         </svg>
                         <span v-show="showLabel" class="truncate"
-                            >Status Tim</span
+                            >Jadwal Cuti</span
                         >
                     </Link>
                 </div>

@@ -88,6 +88,15 @@ const user = computed(() => page.props.auth.user);
 
 const isAdminHR = computed(() => user.value.role_id === 5);
 
+const namaCakupan = computed(
+    () => ({ 2: "Tim Kerja", 3: "Kelompok" })[user.value.role_id] ?? "Pegawai",
+);
+const labelHadir = computed(() =>
+    namaCakupan.value === "Pegawai"
+        ? "Pegawai Hadir"
+        : `Anggota ${namaCakupan.value} Hadir`,
+);
+
 // Menandai baris milik akun yang sedang login (label "(Anda)").
 const isSelf = (pegawaiId) =>
     pegawaiId !== undefined &&
@@ -1694,7 +1703,7 @@ const getCatatanAtasanList = (item) => {
                         {{
                             activeTab === "pribadi"
                                 ? "Ringkasan Cuti Pribadi"
-                                : "Ringkasan Cuti Tim"
+                                : `Ringkasan Cuti ${namaCakupan}`
                         }}
                     </h2>
                     <p class="text-[11px] font-medium text-slate-500 mt-0.5">
@@ -2075,7 +2084,7 @@ const getCatatanAtasanList = (item) => {
                         <p
                             class="text-[9px] md:text-[11px] font-bold text-slate-400 uppercase tracking-wide md:tracking-wider leading-tight"
                         >
-                            Anggota Tim Hadir
+                            {{ labelHadir }}
                         </p>
                         <div
                             class="mt-1 md:mt-1.5 flex items-center justify-between gap-1"
@@ -4170,7 +4179,7 @@ const getCatatanAtasanList = (item) => {
                         v-if="!isAdminHR"
                         :href="route('karyawan.kalender')"
                         class="text-xs font-bold text-blue-600 hover:text-blue-700 transition flex items-center gap-1"
-                        >Buka Kalender Tim Lengkap
+                        >Buka Jadwal Cuti Lengkap
                         <svg
                             class="w-3.5 h-3.5"
                             fill="none"

@@ -16,7 +16,7 @@ defineProps({ data: Object })
           <p class="text-2xl text-green-500">✓ <span class="text-sm">TERVERIFIKASI</span></p>
           <p class="mt-2 font-bold">DOKUMEN TELAH DISETUJUI SECARA ELEKTRONIK</p>
           <p class="mt-1 text-sm text-gray-400">
-            Dokumen ini diterbitkan melalui Sistem Informasi Cuti Pegawai.
+            Dokumen ini diterbitkan melalui Sistem Informasi Cuti ASN (SICA).
           </p>
         </div>
 
